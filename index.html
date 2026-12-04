@@ -490,19 +490,19 @@
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div class="card-surface bg-white rounded-3xl p-5 border border-slate-200 space-y-4">
               <div class="flex items-center justify-between gap-2">
-                <h3 class="font-display font-bold text-lg text-slate-900 dark:text-[#F8FAFC]">1. Código de Sincronización en la Nube</h3>
+                <h3 class="font-display font-bold text-lg text-slate-900 dark:text-[#F8FAFC]">1. Código de Sincronización</h3>
                 <span id="cloudBadge" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-500/25 text-amber-800 dark:text-amber-200">Conectando...</span>
               </div>
               <p class="text-xs text-slate-600 dark:text-[#CBD5E1] leading-relaxed">
-                Cada cambio que hagas (actividades, recordatorios, entreno, comidas o súper) se guarda automáticamente en la nube y en tu dispositivo. Escribe el <strong>mismo Código de Espacio</strong> en tu celular, tablet y computadora para mantenerlos sincronizados al instante.
+                Usa el <strong>mismo Código de Espacio</strong> en tu celular, tablet y computadora. Si tienes Firebase configurado, sincroniza en la nube en tiempo real entre distintos equipos; además sincroniza al instante entre pestañas del mismo navegador.
               </p>
               <form id="pairForm" class="flex gap-2">
-                <input id="pairCodeInput" type="text" required placeholder="ej. familia-garcia-2026" class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm font-mono font-bold" />
+                <input id="pairCodeInput" type="text" required placeholder="ej. mi-agenda-viva-2026" class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm font-mono font-bold" />
                 <button type="submit" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer">Conectar</button>
               </form>
               <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
-                <span id="lastSyncTimeLabel" class="text-slate-500 dark:text-[#94A3B8]">Guardado local activo</span>
-                <div class="flex gap-3">
+                <span id="lastSyncTimeLabel" class="text-slate-500 dark:text-[#94A3B8] safe-text">Guardado local activo</span>
+                <div class="flex gap-3 shrink-0">
                   <button id="btnForceSync" type="button" class="font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer">↻ Sincronizar ahora</button>
                   <button id="btnCopyCode" type="button" class="font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer">📋 Copiar código</button>
                 </div>
@@ -528,6 +528,22 @@
                 <button id="btnShareDevice" type="button" class="py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">↗ Enviar a mi Celular</button>
               </div>
               <div id="uidLabel" class="text-[11px] font-mono text-slate-500 dark:text-[#94A3B8] truncate">ID Sesión: —</div>
+            </div>
+          </div>
+
+          <!-- CONFIGURACIÓN RÁPIDA DE NUBE (FIREBASE) DESDE LA INTERFAZ -->
+          <div class="card-surface bg-white rounded-3xl p-5 border border-slate-200 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="font-display font-bold text-base sm:text-lg text-slate-900 dark:text-[#F8FAFC]">3. Nube Real Multi-Dispositivo (Firebase Firestore)</h3>
+                <p class="text-xs text-slate-600 dark:text-[#CBD5E1]">Pega aquí el objeto JSON de configuración de tu proyecto Firebase (con Auth Anónimo y Firestore habilitado) para sincronizar entre distintos dispositivos.</p>
+              </div>
+              <button id="btnClearFirebaseCfg" type="button" class="px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-[#1E293B] text-slate-800 dark:text-[#F8FAFC] text-xs font-bold cursor-pointer">Usar solo local</button>
+            </div>
+            <textarea id="firebaseCfgInput" rows="4" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","storageBucket":"...","messagingSenderId":"...","appId":"..."}' class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-xs font-mono"></textarea>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span id="firebaseCfgStatus" class="text-[11px] text-slate-500 dark:text-[#94A3B8]">Estado: pendiente de configurar</span>
+              <button id="btnSaveFirebaseCfg" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">Guardar y Conectar Nube</button>
             </div>
           </div>
 
@@ -1349,7 +1365,13 @@
         }
       } catch (_) {}
       if (urlSyncCode) {
-        state.workspaceId = urlSyncCode.replace(/[^a-zA-Z0-9_-]/g, '').toLowerCase() || state.workspaceId;
+        const cleanedSync = decodeURIComponent(urlSyncCode)
+          .replace(/^https?:\/\//i, '')
+          .replace(/[^a-zA-Z0-9_-]/g, '')
+          .toLowerCase();
+        if (cleanedSync) {
+          state.workspaceId = cleanedSync.slice(0, 64);
+        }
       }
       if (urlProfId && state.profiles.some(p => p.id === urlProfId)) {
         state.activeProfileId = urlProfId;
@@ -1389,27 +1411,74 @@
       alarmLoopInt: null
     };
 
-    // ==================== FIREBASE MULTI-DISPOSITIVO ====================
-    window.AGENDA_CONFIG = window.AGENDA_CONFIG || {
+    // ==================== FIREBASE + CANAL LOCAL MULTI-PESTAÑA ====================
+    const FIREBASE_CFG_KEY = 'agenda_viva_firebase_cfg_v1';
+    window.AGENDA_CONFIG = Object.assign({
       appId: typeof __app_id !== 'undefined' ? __app_id : 'agenda-viva-pro-v2',
       firebaseConfig: typeof __firebase_config !== 'undefined' ? __firebase_config : null,
       initialAuthToken: typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null
-    };
+    }, window.AGENDA_CONFIG || {});
 
-    let db = null, auth = null, user = null, unsub = null, remoteLock = false;
+    let db = null, auth = null, user = null, unsub = null, remoteLock = false, firebaseApp = null;
     const appId = window.AGENDA_CONFIG.appId;
+    const syncChannel = ('BroadcastChannel' in window) ? new BroadcastChannel('agenda_viva_sync_channel') : null;
 
-    async function initCloud() {
+    function getEffectiveFirebaseConfig() {
       try {
-        const rawConfig = window.AGENDA_CONFIG.firebaseConfig;
-        if (!rawConfig) {
-          updateSyncUI('local', 'Guardado Local (Offline)');
+        const saved = localStorage.getItem(FIREBASE_CFG_KEY);
+        if (saved && saved.trim()) return JSON.parse(saved);
+      } catch (_) {}
+      const rawConfig = window.AGENDA_CONFIG.firebaseConfig;
+      if (!rawConfig) return null;
+      return typeof rawConfig === 'string' ? JSON.parse(rawConfig) : rawConfig;
+    }
+
+    function hasValidFirebaseConfig(cfg) {
+      if (!cfg || typeof cfg !== 'object') return false;
+      return Boolean(cfg.apiKey && cfg.projectId);
+    }
+
+    function refreshFirebaseCfgInput() {
+      const inp = document.getElementById('firebaseCfgInput');
+      const st = document.getElementById('firebaseCfgStatus');
+      if (!inp || !st) return;
+      try {
+        const saved = localStorage.getItem(FIREBASE_CFG_KEY);
+        if (saved && saved.trim()) {
+          inp.value = saved;
+          st.textContent = 'Estado: configuración personalizada guardada en este navegador.';
           return;
         }
-        const parsedConfig = typeof rawConfig === 'string' ? JSON.parse(rawConfig) : rawConfig;
-        const app = initializeApp(parsedConfig);
-        auth = getAuth(app);
-        db = getFirestore(app);
+      } catch (_) {}
+      const fallback = window.AGENDA_CONFIG.firebaseConfig;
+      if (fallback) {
+        inp.value = typeof fallback === 'string' ? fallback : JSON.stringify(fallback, null, 2);
+        st.textContent = 'Estado: usando configuración de AGENDA_CONFIG.';
+      } else {
+        inp.value = '';
+        st.textContent = 'Estado: sin Firebase configurado (guardado local activo).';
+      }
+    }
+
+    async function initCloud() {
+      refreshFirebaseCfgInput();
+      try {
+        const parsedConfig = getEffectiveFirebaseConfig();
+        if (!parsedConfig) {
+          updateSyncUI('local', 'Local + Pestañas');
+          document.getElementById('lastSyncTimeLabel').textContent = 'Local activo. Agrega tu config de Firebase arriba para sincronizar entre distintos dispositivos.';
+          return;
+        }
+        if (!hasValidFirebaseConfig(parsedConfig)) {
+          updateSyncUI('local', 'Config incompleta');
+          document.getElementById('lastSyncTimeLabel').textContent = 'Falta apiKey o projectId en la configuración de Firebase.';
+          return;
+        }
+        if (!firebaseApp) {
+          firebaseApp = initializeApp(parsedConfig);
+        }
+        auth = getAuth(firebaseApp);
+        db = getFirestore(firebaseApp);
         if (window.AGENDA_CONFIG.initialAuthToken) {
           await signInWithCustomToken(auth, window.AGENDA_CONFIG.initialAuthToken);
         } else {
@@ -1422,8 +1491,9 @@
             connectWorkspace(appState.workspaceId);
           }
         });
-      } catch (_) {
-        updateSyncUI('local', 'Guardado Local (Offline)');
+      } catch (err) {
+        updateSyncUI('local', 'Error nube');
+        document.getElementById('lastSyncTimeLabel').textContent = `Detalle nube: ${err && err.message ? err.message : 'Verifica Auth anónimo y reglas de Firestore.'}`;
       }
     }
 
@@ -1432,49 +1502,93 @@
       document.getElementById('syncDotDesk').className = `w-2.5 h-2.5 rounded-full ${dot} shrink-0`;
       document.getElementById('syncDotMob').className = `w-2 h-2 rounded-full ${dot}`;
       document.getElementById('syncTextDesk').textContent = txt;
-      document.getElementById('syncTextMob').textContent = mode === 'online' ? 'En línea' : 'Local';
+      document.getElementById('syncTextMob').textContent = mode === 'online' ? 'Nube' : 'Local';
       document.getElementById('cloudBadge').textContent = txt;
       document.getElementById('pairCodeInput').value = appState.workspaceId;
     }
 
+    function sanitizeWorkspaceCode(raw) {
+      if (!raw) return 'mi-agenda-viva-2026';
+      const cleaned = decodeURIComponent(String(raw))
+        .replace(/^https?:\/\//i, '')
+        .replace(/[^a-zA-Z0-9_-]/g, '')
+        .toLowerCase();
+      return (cleaned || 'mi-agenda-viva-2026').slice(0, 64);
+    }
+
+    function applyIncomingPayload(rawPayload, expectedCode, sourceLabel) {
+      const migrated = migrateBackup(typeof rawPayload === 'string' ? JSON.parse(rawPayload) : rawPayload);
+      if (!migrated || !migrated.profiles?.length) return;
+      remoteLock = true;
+      const prevActiveId = appState.activeProfileId;
+      const keepProf = migrated.profiles.some(p => p.id === prevActiveId) ? prevActiveId : migrated.activeProfileId;
+      appState = { ...migrated, workspaceId: expectedCode, activeProfileId: keepProf };
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch (_) {}
+      document.getElementById('lastSyncTimeLabel').textContent = `${sourceLabel}: ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+      renderAll();
+      remoteLock = false;
+    }
+
     function connectWorkspace(code) {
-      const safe = code.replace(/[^a-zA-Z0-9_-]/g, '').toLowerCase() || 'mi-agenda-viva-2026';
+      const safe = sanitizeWorkspaceCode(code);
       appState.workspaceId = safe;
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch (_) {}
       document.getElementById('pairCodeInput').value = safe;
-      if (!db || !user) { updateSyncUI('local', `Espacio: ${safe}`); return; }
+      if (!db || !user) {
+        updateSyncUI('local', `Local: ${safe}`);
+        return;
+      }
       if (unsub) unsub();
       const ref = doc(db, 'artifacts', appId, 'public', 'data', 'workspaces', safe);
       updateSyncUI('online', `Nube: ${safe}`);
       unsub = onSnapshot(ref, (snap) => {
         if (snap.exists() && snap.data().payload) {
           try {
-            remoteLock = true;
-            const prevActiveId = appState.activeProfileId;
-            const migrated = migrateBackup(JSON.parse(snap.data().payload));
-            if (migrated && migrated.profiles?.length) {
-              const keepProf = migrated.profiles.some(p => p.id === prevActiveId) ? prevActiveId : migrated.activeProfileId;
-              appState = { ...migrated, workspaceId: safe, activeProfileId: keepProf };
-              try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch (_) {}
-              document.getElementById('lastSyncTimeLabel').textContent = `Sincronizado: ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
-              renderAll();
-            }
-            remoteLock = false;
+            applyIncomingPayload(snap.data().payload, safe, 'Sincronizado en nube');
           } catch (_) { remoteLock = false; }
         } else {
           pushCloud();
         }
-      }, () => updateSyncUI('local', 'Reconectando...'));
+      }, (err) => {
+        updateSyncUI('local', 'Error reglas nube');
+        document.getElementById('lastSyncTimeLabel').textContent = `Firestore bloqueado/error: ${err && err.message ? err.message : 'Revisa reglas de lectura/escritura.'}`;
+      });
     }
 
     async function pushCloud() {
-      if (!db || !user || remoteLock) return;
+      if (remoteLock) return;
+      if (syncChannel) {
+        try { syncChannel.postMessage({ workspaceId: appState.workspaceId, payload: appState }); } catch (_) {}
+      }
+      if (!db || !user) return;
       try {
         const ref = doc(db, 'artifacts', appId, 'public', 'data', 'workspaces', appState.workspaceId);
         await setDoc(ref, { payload: JSON.stringify(appState), updatedAt: new Date().toISOString() }, { merge: true });
-        document.getElementById('lastSyncTimeLabel').textContent = `Sincronizado: ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
-      } catch (_) {}
+        document.getElementById('lastSyncTimeLabel').textContent = `Sincronizado en nube: ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+      } catch (err) {
+        updateSyncUI('local', 'Sin permiso escritura');
+        document.getElementById('lastSyncTimeLabel').textContent = `No se pudo subir a la nube: ${err && err.message ? err.message : 'Habilita Authentication anónima y reglas Firestore.'}`;
+      }
     }
+
+    if (syncChannel) {
+      syncChannel.onmessage = (ev) => {
+        const data = ev.data;
+        if (!data || data.workspaceId !== appState.workspaceId || !data.payload) return;
+        try { applyIncomingPayload(data.payload, appState.workspaceId, 'Sync pestaña'); } catch (_) { remoteLock = false; }
+      };
+    }
+
+    window.addEventListener('storage', (ev) => {
+      if (ev.key === STORAGE_KEY && ev.newValue && !remoteLock) {
+        try {
+          const parsed = JSON.parse(ev.newValue);
+          if (parsed && parsed.workspaceId === appState.workspaceId) {
+            applyIncomingPayload(parsed, appState.workspaceId, 'Sync local');
+          }
+        } catch (_) { remoteLock = false; }
+      }
+    });
 
     function save(msg = null) {
       appState.updatedAt = new Date().toISOString();
@@ -3085,6 +3199,32 @@
         toast('Sincronización enviada a todos tus dispositivos');
       });
       document.getElementById('btnCopyCode').addEventListener('click', () => copyText(appState.workspaceId));
+      document.getElementById('btnSaveFirebaseCfg').addEventListener('click', async () => {
+        const raw = document.getElementById('firebaseCfgInput').value.trim();
+        if (!raw) { toast('Pega el JSON de configuración de Firebase'); return; }
+        try {
+          const parsed = JSON.parse(raw);
+          if (!hasValidFirebaseConfig(parsed)) {
+            toast('Falta apiKey o projectId en el JSON');
+            return;
+          }
+          localStorage.setItem(FIREBASE_CFG_KEY, JSON.stringify(parsed, null, 2));
+          toast('Guardando y conectando a Firebase...');
+          await initCloud();
+        } catch (_) {
+          toast('JSON de Firebase inválido');
+        }
+      });
+      document.getElementById('btnClearFirebaseCfg').addEventListener('click', () => {
+        try { localStorage.removeItem(FIREBASE_CFG_KEY); } catch (_) {}
+        if (unsub) { try { unsub(); } catch (_) {} unsub = null; }
+        db = null; auth = null; user = null;
+        document.getElementById('uidLabel').textContent = 'ID Sesión: —';
+        refreshFirebaseCfgInput();
+        updateSyncUI('local', `Local: ${appState.workspaceId}`);
+        document.getElementById('lastSyncTimeLabel').textContent = 'Modo local activo (sin nube externa).';
+        toast('Modo local activado');
+      });
 
       const buildSyncUrl = () => {
         const u = new URL(window.location.href);
