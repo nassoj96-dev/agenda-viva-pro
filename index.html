@@ -8,6 +8,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Agenda Viva Pro" />
   <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
   <title>Agenda Viva Pro v2.2 — Multi-Dispositivo & Sincronización</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -456,7 +458,7 @@
                 </div>
                 <button id="btnOpenShareSuper" type="button" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer">🔒 Compartir / Privacidad</button>
                 <button id="btnCopyWA" type="button" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">📋 WhatsApp</button>
-                <button id="btnClearSuper" type="button" class="px-3 py-2 rounded-xl bg-slate-200 dark:bg-[#1E293B] text-slate-800 dark:text-[#F8FAFC] border border-slate-300 dark:border-slate-600 text-xs font-bold cursor-pointer">Limpiar</button>
+                <button id="btnClearSuper" type="button" class="px-3.5 py-2 rounded-xl bg-slate-200 dark:bg-[#1E293B] text-slate-800 dark:text-[#F8FAFC] border border-slate-300 dark:border-slate-600 text-xs font-bold cursor-pointer">Limpiar</button>
               </div>
             </div>
           </div>
@@ -518,8 +520,8 @@
               <div class="elevated-surface bg-slate-50 rounded-2xl p-3.5 border border-slate-200 space-y-2 text-xs text-slate-700 dark:text-[#CBD5E1]">
                 <p><strong>📱 En Android / iPhone / Tablet:</strong></p>
                 <ol class="list-decimal pl-4 space-y-1">
-                  <li>Copia el <strong>Enlace de Sincronización Directa</strong> (o abre este archivo en Chrome/Safari).</li>
-                  <li>Toca el menú del navegador y elige <strong>"Añadir a pantalla de inicio"</strong> para usarla como app nativa.</li>
+                  <li>Copia el <strong>Enlace de Sincronización Directa</strong> (o abre este archivo en Chrome/Safari por HTTPS).</li>
+                  <li>Toca el menú del navegador y elige <strong>"Instalar app"</strong> o <strong>"Añadir a pantalla de inicio"</strong> para usarla como app nativa.</li>
                   <li>Verifica que el <strong>Código de Espacio</strong> sea el mismo en todos tus equipos.</li>
                 </ol>
               </div>
@@ -1109,6 +1111,12 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
     import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
 
     // ==================== CONSTANTES Y FECHAS ====================
     const DAYS = [
@@ -1811,18 +1819,18 @@
     function parseMagic(raw) {
       let t = raw.trim(); if (!t) return null;
       let priority = 'media';
-      if (/!alta/i.test(t)) { priority = 'alta'; t = t.replace(/!alta/gi, ''); }
-      else if (/!baja/i.test(t)) { priority = 'baja'; t = t.replace(/!baja/gi, ''); }
+      if (/!alta/i.test(t)) { priority = 'alta'; t = t.replace(/!alta/gi, ''); }
+      else if (/!baja/i.test(t)) { priority = 'baja'; t = t.replace(/!baja/gi, ''); }
       let tag = 'personal';
-      const tm = t.match(/#(trabajo|personal|salud|hogar)/i);
+      const tm = t.match(/#(trabajo|personal|salud|hogar)/i);
       if (tm) { tag = tm[1].toLowerCase(); t = t.replace(tm[0], ''); }
       let date = TODAY_ISO;
-      if (/mañana/i.test(t)) { date = TOMORROW_ISO; t = t.replace(/mañana/gi, ''); }
-      else if (/hoy/i.test(t)) { t = t.replace(/hoy/gi, ''); }
+      if (/mañana/i.test(t)) { date = TOMORROW_ISO; t = t.replace(/mañana/gi, ''); }
+      else if (/hoy/i.test(t)) { t = t.replace(/hoy/gi, ''); }
       let time = '';
-      const hm = t.match(/([01]?\d|2[0-3]):([0-5]\d)/);
+      const hm = t.match(/([01]?\d|2[0-3]):([0-5]\d)/);
       if (hm) { time = `${hm[1].padStart(2, '0')}:${hm[2]}`; t = t.replace(hm[0], ''); }
-      const kind = /(recordar|recordatorio|pagar|avisar|llamar|sacar|descongelar|tomar)/i.test(t) ? 'reminder' : 'activity';
+      const kind = /(recordar|recordatorio|pagar|avisar|llamar|sacar|descongelar|tomar)/i.test(t) ? 'reminder' : 'activity';
       return { title: t.replace(/\s+/g, ' ').trim(), priority, tag, date, time, kind, repeat: 'once', alertLead: 0, alertMode: 'both' };
     }
 
@@ -2509,133 +2517,126 @@
         const sch = prof.scheduleWeekly?.[d.id] || {};
         MEAL_SLOTS.forEach(sl => {
           const rec = appState.globalRecipes.find(r => r.id === sch[sl]);
-          if (rec) rec.ings.forEach(ing => addItem(`${ing.name.toLowerCase()}|${ing.unit || ''}`, ing.name, ing.qty, ing.unit, ing.aisle, false, null));
+          if (rec) rec.ings.forEach(ing => addItem(`${ing.name.toLowerCase()}__${ing.unit || ''}`, ing.name, ing.qty, ing.unit, ing.aisle, false));
         });
       });
-      (prof.superExtras || []).forEach(ext => {
-        addItem(`ext|${ext.id}`, ext.name, 0, ext.qty || '', ext.aisle || 'Otros', true, ext.id);
+      (prof.superExtras || []).forEach(ex => addItem(`extra_${ex.id}`, ex.name, 0, ex.qty || '', ex.aisle || 'Otros', true, ex.id));
+      const items = Array.from(map.values());
+      items.forEach(it => {
+        it.checked = it.isExtra ? Boolean((prof.superExtras || []).find(e => e.id === it.extraId)?.checked) : (prof.superChecked || []).includes(it.key);
       });
-      return Array.from(map.values()).map(it => ({
-        ...it,
-        checked: it.isExtra ? Boolean((prof.superExtras || []).find(e => e.id === it.extraId)?.checked) : (prof.superChecked || []).includes(it.key)
-      }));
+      return items;
     }
 
     function renderSuper() {
       const prof = getProf();
-      const isSharedActive = (prof.superShareWith || []).length > 0;
+      const btnMine = document.getElementById('btnSuperMine'), btnSh = document.getElementById('btnSuperShared');
+      btnMine.className = ui.superMode === 'mine' ? 'px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 text-white cursor-pointer' : 'px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 dark:text-[#CBD5E1] cursor-pointer';
+      btnSh.className = ui.superMode === 'shared' ? 'px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 text-white cursor-pointer' : 'px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 dark:text-[#CBD5E1] cursor-pointer';
+
+      const isShared = Array.isArray(prof.superShareWith) && prof.superShareWith.length > 0;
       const badge = document.getElementById('superPrivacyBadge');
-      if (isSharedActive) {
-        const names = (prof.superShareWith || []).map(id => appState.profiles.find(p => p.id === id)?.name).filter(Boolean).join(', ');
+      if (isShared) {
+        const names = prof.superShareWith.map(id => appState.profiles.find(p => p.id === id)?.name).filter(Boolean).join(', ');
         badge.className = 'text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-500/25 text-emerald-800 dark:text-emerald-200';
-        badge.textContent = `🤝 Compartida con: ${names || 'perfiles'}`;
+        badge.textContent = `🤝 Compartida con: ${names || 'Seleccionados'}`;
       } else {
         badge.className = 'text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-slate-200 dark:bg-[#1E293B] text-slate-700 dark:text-[#CBD5E1]';
         badge.textContent = '🔒 Lista Privada (No compartida)';
       }
 
-      const bMine = document.getElementById('btnSuperMine'), bSh = document.getElementById('btnSuperShared');
-      bMine.className = ui.superMode === 'mine' ? 'px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 text-white cursor-pointer' : 'px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 dark:text-[#CBD5E1] cursor-pointer';
-      bSh.className = ui.superMode === 'shared' ? 'px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 text-white cursor-pointer' : 'px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 dark:text-[#CBD5E1] cursor-pointer';
-
       const grid = document.getElementById('superAislesGrid'); grid.innerHTML = '';
 
-      if (ui.superMode === 'shared') {
-        const incoming = (appState.sharedSuperLists || []).filter(s => s.toProfileId === prof.id);
-        if (!incoming.length) {
-          grid.innerHTML = `<div class="col-span-full card-surface bg-white rounded-3xl p-8 border border-slate-200 text-center text-xs text-slate-500 dark:text-[#94A3B8]">No tienes listas compartidas recibidas en este perfil.</div>`;
-        } else {
-          incoming.forEach(s => {
-            const card = document.createElement('div');
-            card.className = 'card-surface bg-white rounded-3xl p-4 border border-slate-200 space-y-2.5';
-            card.innerHTML = `
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-xs font-extrabold text-indigo-600 dark:text-indigo-400">De: ${esc(s.fromName)}</span>
-                <span class="text-[10px] text-slate-500">${esc(s.mode === 'link' ? 'Vinculada' : 'Copia')}</span>
-              </div>
-              <div class="space-y-1.5">
-                ${s.items.map(it => `<div class="text-xs font-semibold text-slate-800 dark:text-[#F8FAFC]">• ${esc(it.name)} ${esc(it.qtyText || it.unit || '')}</div>`).join('')}
-              </div>
-              <button type="button" data-import-sh="${s.id}" class="import-sh w-full py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer">+ Incorporar a mi lista</button>
+      if (ui.superMode === 'mine') {
+        const items = getSuperItemsForProfile(prof);
+        const done = items.filter(i => i.checked).length;
+        const pct = items.length ? Math.round((done / items.length) * 100) : 0;
+        document.getElementById('superBar').style.width = `${pct}%`;
+        document.getElementById('superPctText').textContent = `${pct}% (${done}/${items.length})`;
+        document.getElementById('badgeSuperDesk').textContent = String(items.filter(i => !i.checked).length);
+
+        AISLES.forEach(aisle => {
+          const list = items.filter(i => i.aisle === aisle.name);
+          if (!list.length) return;
+          const card = document.createElement('div');
+          card.className = 'card-surface bg-white rounded-3xl p-4 sm:p-5 border border-slate-200 space-y-2.5';
+          card.innerHTML = `<div class="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-[#334155]"><h3 class="font-display font-bold text-sm text-slate-900 dark:text-[#F8FAFC]">${aisle.icon} ${aisle.name}</h3><span class="text-xs font-bold text-slate-500 dark:text-[#94A3B8]">${list.filter(x => x.checked).length}/${list.length}</span></div>`;
+          list.forEach(it => {
+            const row = document.createElement('div');
+            row.className = 'flex items-center justify-between gap-2 py-1';
+            row.innerHTML = `
+              <label class="flex items-center gap-2.5 cursor-pointer flex-1 min-w-0">
+                <input type="checkbox" ${it.checked ? 'checked' : ''} class="s-chk w-4 h-4 accent-emerald-600 cursor-pointer shrink-0" />
+                <span class="text-xs sm:text-sm safe-text ${it.checked ? 'line-through text-slate-400' : 'text-slate-900 dark:text-[#F8FAFC] font-medium'}">${esc(it.name)} <strong class="text-slate-500 dark:text-[#94A3B8] font-semibold">${esc(it.qtyText)} ${esc(it.unit)}</strong></span>
+              </label>
+              ${it.isExtra ? `<button type="button" class="s-del text-xs text-rose-500 font-bold cursor-pointer">✕</button>` : ''}
             `;
+            row.querySelector('.s-chk').addEventListener('change', (e) => {
+              if (it.isExtra) { const ex = prof.superExtras.find(x => x.id === it.extraId); if (ex) ex.checked = e.target.checked; }
+              else { prof.superChecked = e.target.checked ? [...new Set([...prof.superChecked, it.key])] : prof.superChecked.filter(k => k !== it.key); }
+              save();
+            });
+            const delBtn = row.querySelector('.s-del');
+            if (delBtn) delBtn.addEventListener('click', () => { prof.superExtras = prof.superExtras.filter(x => x.id !== it.extraId); save('Eliminado'); });
+            card.appendChild(row);
+          });
+          grid.appendChild(card);
+        });
+      } else {
+        document.getElementById('superBar').style.width = '0%';
+        document.getElementById('superPctText').textContent = 'Compartidas';
+        const incoming = (appState.sharedSuperLists || []).filter(s => s.toProfileId === prof.id);
+        const outgoing = appState.profiles.filter(p => p.id !== prof.id && (p.superShareWith || []).includes(prof.id));
+
+        if (!incoming.length && !outgoing.length) {
+          grid.innerHTML = `<div class="col-span-full card-surface bg-white rounded-3xl p-6 border border-slate-200 text-xs text-slate-500 dark:text-[#94A3B8] text-center">No hay listas compartidas con ${esc(prof.name)} en este momento. Tu lista privada sigue protegida.</div>`;
+        } else {
+          incoming.forEach(sh => {
+            const fromP = appState.profiles.find(p => p.id === sh.fromProfileId);
+            const card = document.createElement('div');
+            card.className = 'card-surface bg-white rounded-3xl p-4 sm:p-5 border border-emerald-400/50 space-y-2.5';
+            card.innerHTML = `<div class="flex items-center justify-between"><span class="text-xs font-extrabold text-emerald-700 dark:text-emerald-300">De: ${esc(fromP?.emoji || '👤')} ${esc(fromP?.name || 'Perfil')}</span><span class="text-[10px] text-slate-500">Copia enviada</span></div>`;
+            (sh.items || []).forEach(it => {
+              const d = document.createElement('div');
+              d.className = 'text-xs py-1 border-b border-slate-100 dark:border-slate-800 flex justify-between';
+              d.innerHTML = `<span>${esc(it.name)}</span><span class="font-bold text-slate-500">${esc(it.qtyText || '')} ${esc(it.unit || '')}</span>`;
+              card.appendChild(d);
+            });
             grid.appendChild(card);
           });
-          grid.querySelectorAll('.import-sh').forEach(b => b.addEventListener('click', () => {
-            const s = (appState.sharedSuperLists || []).find(x => x.id === b.dataset.importSh);
-            if (!s) return;
-            s.items.forEach(it => prof.superExtras.push({ id: 'ext-' + Date.now() + Math.random(), name: it.name, qty: `${it.qtyText || ''} ${it.unit || ''}`.trim(), aisle: it.aisle || 'Otros', checked: false }));
-            save('Lista incorporada');
-          }));
+          outgoing.forEach(ownerP => {
+            const ownerItems = getSuperItemsForProfile(ownerP).filter(i => !i.checked);
+            const card = document.createElement('div');
+            card.className = 'card-surface bg-white rounded-3xl p-4 sm:p-5 border border-indigo-400/50 space-y-2.5';
+            card.innerHTML = `<div class="flex items-center justify-between"><span class="text-xs font-extrabold text-indigo-700 dark:text-indigo-300">Lista vinculada de ${esc(ownerP.emoji)} ${esc(ownerP.name)}</span><span class="text-[10px] font-bold">${ownerItems.length} pendientes</span></div>`;
+            ownerItems.forEach(it => {
+              const d = document.createElement('div');
+              d.className = 'text-xs py-1 border-b border-slate-100 dark:border-slate-800 flex justify-between';
+              d.innerHTML = `<span>${esc(it.name)}</span><span class="font-bold text-slate-500">${esc(it.qtyText)} ${esc(it.unit)}</span>`;
+              card.appendChild(d);
+            });
+            grid.appendChild(card);
+          });
         }
-        return;
       }
-
-      const items = getSuperItemsForProfile(prof);
-      const done = items.filter(i => i.checked).length;
-      const pct = items.length ? Math.round((done / items.length) * 100) : 0;
-      document.getElementById('superBar').style.width = `${pct}%`;
-      document.getElementById('superPctText').textContent = `${pct}% (${done}/${items.length})`;
-      document.getElementById('badgeSuperDesk').textContent = String(items.length - done);
-
-      AISLES.forEach(a => {
-        const list = items.filter(i => i.aisle === a.name);
-        if (!list.length) return;
-        const card = document.createElement('div');
-        card.className = 'card-surface bg-white rounded-3xl p-4 border border-slate-200 space-y-2.5';
-        card.innerHTML = `
-          <div class="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-[#334155]">
-            <h3 class="font-display font-bold text-sm text-slate-900 dark:text-[#F8FAFC] flex items-center gap-2"><span>${a.icon}</span><span>${a.name}</span></h3>
-            <span class="text-[11px] font-bold text-slate-500 dark:text-[#94A3B8]">${list.filter(i => i.checked).length}/${list.length}</span>
-          </div>
-          <div class="space-y-1.5">
-            ${list.map(it => `
-              <div class="flex items-center justify-between gap-2 p-2 rounded-xl ${it.checked ? 'bg-slate-100/60 dark:bg-[#0B1120]/50 opacity-60' : 'bg-slate-50 dark:bg-[#1E293B]'}">
-                <label class="flex items-center gap-2.5 cursor-pointer flex-1 min-w-0">
-                  <input type="checkbox" ${it.checked ? 'checked' : ''} data-sup-k="${esc(it.key)}" data-sup-ext="${it.isExtra ? it.extraId : ''}" class="sup-chk w-4 h-4 accent-emerald-600 cursor-pointer shrink-0" />
-                  <span class="text-xs sm:text-sm font-semibold safe-text ${it.checked ? 'line-through text-slate-500' : 'text-slate-900 dark:text-[#F8FAFC]'}">${esc(it.name)}</span>
-                </label>
-                <div class="flex items-center gap-2 shrink-0">
-                  <span class="text-xs font-bold text-slate-600 dark:text-[#CBD5E1]">${esc(`${it.qtyText} ${it.unit}`.trim())}</span>
-                  ${it.isExtra ? `<button type="button" data-del-ext="${it.extraId}" class="del-ext text-rose-500 text-xs font-bold cursor-pointer">✕</button>` : ''}
-                </div>
-              </div>
-            `).join('')}
-          </div>
-        `;
-        grid.appendChild(card);
-      });
-
-      grid.querySelectorAll('.sup-chk').forEach(chk => chk.addEventListener('change', () => {
-        if (chk.dataset.supExt) {
-          const ex = (prof.superExtras || []).find(e => e.id === chk.dataset.supExt);
-          if (ex) ex.checked = chk.checked;
-        } else {
-          const k = chk.dataset.supK;
-          prof.superChecked = chk.checked ? Array.from(new Set([...(prof.superChecked || []), k])) : (prof.superChecked || []).filter(x => x !== k);
-        }
-        save();
-      }));
-      grid.querySelectorAll('.del-ext').forEach(b => b.addEventListener('click', () => {
-        prof.superExtras = (prof.superExtras || []).filter(e => e.id !== b.dataset.delExt);
-        save('Producto eliminado');
-      }));
     }
 
     // ==================== RENDER: SYNC & ESTADÍSTICAS ====================
-    function renderStats() {
+    function renderSyncStats() {
       const prof = getProf();
-      const tList = getTasksForDate(prof, TODAY_ISO);
-      const tDone = tList.filter(t => t.completed).length;
-      document.getElementById('statTasks').textContent = `${tDone}/${tList.length}`;
-      document.getElementById('barTasks').style.width = `${tList.length ? Math.round((tDone / tList.length) * 100) : 0}%`;
+      document.getElementById('pairCodeInput').value = appState.workspaceId;
+      updateExportSummaries();
 
-      let sTot = 0, sDone = 0;
-      DAYS.forEach(d => (prof.workoutsWeekly?.[d.id]?.items || []).forEach(it => it.logs.forEach(l => { sTot++; if (l.done) sDone++; })));
-      document.getElementById('statSets').textContent = `${sDone}/${sTot}`;
-      document.getElementById('barSets').style.width = `${sTot ? Math.round((sDone / sTot) * 100) : 0}%`;
+      const tAll = prof.tasks.length, tDone = prof.tasks.filter(t => t.completed).length;
+      document.getElementById('statTasks').textContent = `${tDone}/${tAll}`;
+      document.getElementById('barTasks').style.width = `${tAll ? Math.round((tDone / tAll) * 100) : 0}%`;
 
-      const wCups = prof.hydration[TODAY_ISO] || 0;
-      const wPct = Math.min(100, Math.round((wCups / prof.hydrationGoal) * 100));
+      let sAll = 0, sDone = 0;
+      Object.values(prof.workoutsWeekly || {}).forEach(wk => (wk.items || []).forEach(it => (it.logs || []).forEach(lg => { sAll++; if (lg.done) sDone++; })));
+      document.getElementById('statSets').textContent = `${sDone}/${sAll}`;
+      document.getElementById('barSets').style.width = `${sAll ? Math.round((sDone / sAll) * 100) : 0}%`;
+
+      const wPct = Math.min(100, Math.round(((prof.hydration[TODAY_ISO] || 0) / prof.hydrationGoal) * 100));
       document.getElementById('statWater').textContent = `${wPct}%`;
       document.getElementById('barWater').style.width = `${wPct}%`;
     }
@@ -2648,54 +2649,360 @@
       renderEntreno();
       renderComidas();
       renderSuper();
-      renderStats();
+      renderSyncStats();
     }
 
-    // ==================== MODALES INDEPENDIENTES DE ACTIVIDAD Y RECORDATORIO ====================
-    function openActivityModal(existing = null, defaultDate = TODAY_ISO) {
-      document.getElementById('activityForm').reset();
-      document.getElementById('aEditId').value = existing ? existing.id : '';
-      document.getElementById('actModalHeading').textContent = existing ? 'Editar Actividad' : 'Nueva Actividad';
-      document.getElementById('aTitle').value = existing ? existing.title : '';
-      document.getElementById('aDate').value = existing ? existing.date : defaultDate;
-      document.getElementById('aTime').value = existing ? (existing.time || '') : '';
-      document.getElementById('aPrio').value = existing ? existing.priority : 'media';
-      document.getElementById('aTag').value = existing ? (existing.tag || 'personal') : 'personal';
-      document.getElementById('aRepeat').value = existing ? (existing.repeat || 'once') : 'once';
+    // ==================== MODALES: ACTIVIDAD vs RECORDATORIO ====================
+    function openActivityModal(editId = null, defaultDate = TODAY_ISO) {
+      const prof = getProf();
+      const t = editId ? prof.tasks.find(x => x.id === editId) : null;
+      document.getElementById('actModalHeading').textContent = t ? 'Editar Actividad' : 'Nueva Actividad';
+      document.getElementById('aEditId').value = t ? t.id : '';
+      document.getElementById('aTitle').value = t ? t.title : '';
+      document.getElementById('aDate').value = t ? t.date : defaultDate;
+      document.getElementById('aTime').value = t ? (t.time || '') : '';
+      document.getElementById('aPrio').value = t ? t.priority : 'media';
+      document.getElementById('aTag').value = t ? (t.tag || 'personal') : 'personal';
+      document.getElementById('aRepeat').value = t ? (t.repeat || 'once') : 'once';
 
-      const leadVal = existing ? (existing.alertLead ?? 0) : 0;
-      const isCustomLead = ![0, 5, 10, 15].includes(Number(leadVal));
-      document.getElementById('aAlertLead').value = isCustomLead ? 'custom' : String(leadVal);
-      document.getElementById('aCustomLeadMin').value = isCustomLead ? String(leadVal) : '30';
-      document.getElementById('aCustomLeadBox').classList.toggle('hidden', !isCustomLead);
-      document.getElementById('aAlertMode').value = existing ? (existing.alertMode || 'both') : 'both';
+      const lead = Number(t?.alertLead ?? 0);
+      if ([0, 5, 10, 15].includes(lead)) {
+        document.getElementById('aAlertLead').value = String(lead);
+        document.getElementById('aCustomLeadBox').classList.add('hidden');
+      } else {
+        document.getElementById('aAlertLead').value = 'custom';
+        document.getElementById('aCustomLeadBox').classList.remove('hidden');
+        document.getElementById('aCustomLeadMin').value = String(lead);
+      }
+      document.getElementById('aAlertMode').value = t ? (t.alertMode || 'both') : 'both';
 
       const m = document.getElementById('activityModal');
       m.classList.remove('hidden'); m.classList.add('flex');
       document.getElementById('aTitle').focus();
     }
 
-    function openReminderModal(existing = null, defaultDate = TODAY_ISO) {
-      document.getElementById('reminderForm').reset();
-      document.getElementById('rEditId').value = existing ? existing.id : '';
-      document.getElementById('remModalHeading').textContent = existing ? 'Editar Recordatorio' : 'Nuevo Recordatorio';
-      document.getElementById('rTitle').value = existing ? existing.title : '';
-      document.getElementById('rDate').value = existing ? existing.date : defaultDate;
-      document.getElementById('rTime').value = existing ? (existing.time || '09:00') : '09:00';
-      document.getElementById('rPrio').value = existing ? existing.priority : 'alta';
-      document.getElementById('rRepeat').value = existing ? (existing.repeat || 'once') : 'once';
+    function openReminderModal(editId = null, defaultDate = TODAY_ISO) {
+      const prof = getProf();
+      const t = editId ? prof.tasks.find(x => x.id === editId) : null;
+      document.getElementById('remModalHeading').textContent = t ? 'Editar Recordatorio' : 'Nuevo Recordatorio';
+      document.getElementById('rEditId').value = t ? t.id : '';
+      document.getElementById('rTitle').value = t ? t.title : '';
+      document.getElementById('rDate').value = t ? t.date : defaultDate;
+      document.getElementById('rTime').value = t ? (t.time || '09:00') : '09:00';
+      document.getElementById('rPrio').value = t ? t.priority : 'alta';
+      document.getElementById('rRepeat').value = t ? (t.repeat || 'once') : 'once';
 
-      const leadVal = existing ? (existing.alertLead ?? 0) : 0;
-      const isCustomLead = ![0, 5, 10, 15].includes(Number(leadVal));
-      document.getElementById('rAlertLead').value = isCustomLead ? 'custom' : String(leadVal);
-      document.getElementById('rCustomLeadMin').value = isCustomLead ? String(leadVal) : '20';
-      document.getElementById('rCustomLeadBox').classList.toggle('hidden', !isCustomLead);
-      document.getElementById('rAlertMode').value = existing ? (existing.alertMode || 'both') : 'both';
+      const lead = Number(t?.alertLead ?? 0);
+      if ([0, 5, 10, 15].includes(lead)) {
+        document.getElementById('rAlertLead').value = String(lead);
+        document.getElementById('rCustomLeadBox').classList.add('hidden');
+      } else {
+        document.getElementById('rAlertLead').value = 'custom';
+        document.getElementById('rCustomLeadBox').classList.remove('hidden');
+        document.getElementById('rCustomLeadMin').value = String(lead);
+      }
+      document.getElementById('rAlertMode').value = t ? (t.alertMode || 'both') : 'both';
 
       const m = document.getElementById('reminderModal');
       m.classList.remove('hidden'); m.classList.add('flex');
       document.getElementById('rTitle').focus();
     }
+
+    function openTaskEditById(id) {
+      const t = getProf().tasks.find(x => x.id === id);
+      if (!t) return;
+      if (t.kind === 'reminder') openReminderModal(id);
+      else openActivityModal(id);
+    }
+
+    // ==================== MODALES COMIDA & EJERCICIO ====================
+    function openMealModal(mealId, startCook = false, portions = 1) {
+      const rec = appState.globalRecipes.find(r => r.id === mealId);
+      if (!rec) return;
+      ui.detailMealId = mealId; ui.detailPortions = portions; ui.cookMode = startCook; ui.cookStep = 0;
+      document.getElementById('mDupDay').innerHTML = DAYS.map(d => `<option value="${d.id}">${d.label}</option>`).join('');
+      renderMealModal();
+      const m = document.getElementById('mealModal'); m.classList.remove('hidden'); m.classList.add('flex');
+    }
+
+    function renderMealModal() {
+      const rec = appState.globalRecipes.find(r => r.id === ui.detailMealId);
+      if (!rec) return;
+      const mult = ui.detailPortions / (rec.basePortions || 1);
+      document.getElementById('mealDetailNormal').classList.toggle('hidden', ui.cookMode);
+      document.getElementById('mealDetailCook').classList.toggle('hidden', !ui.cookMode);
+
+      if (!ui.cookMode) {
+        document.getElementById('mDetailBadges').innerHTML = `<span class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-500/25 text-amber-800 dark:text-amber-200">${rec.type}</span><span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-slate-200 dark:bg-[#1E293B] text-slate-700 dark:text-[#CBD5E1]">⏱ ${rec.prep} min</span>`;
+        document.getElementById('mDetailTitle').textContent = rec.name;
+        document.getElementById('mDetailMacros').textContent = `🔥 ${Math.round(rec.kcal * mult)} kcal · P: ${Math.round(rec.p * mult)}g · C: ${Math.round(rec.c * mult)}g · G: ${Math.round(rec.g * mult)}g`;
+        document.getElementById('mDetailPortions').textContent = String(ui.detailPortions);
+        const prof = getProf();
+        document.getElementById('mDetailIngs').innerHTML = rec.ings.map(ing => {
+          const has = (prof.refri || []).some(rf => ing.name.toLowerCase().includes(rf.toLowerCase()));
+          const qTxt = fmtQ(Number(ing.qty) * mult);
+          return `<div class="p-2.5 rounded-xl border ${has ? 'border-emerald-500/50 bg-emerald-50 dark:bg-emerald-500/15' : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#1E293B]'} flex items-center justify-between gap-2 text-xs"><span class="font-semibold text-slate-900 dark:text-[#F8FAFC] safe-text">${esc(ing.name)} <strong class="text-slate-600 dark:text-[#CBD5E1]">${esc(qTxt)} ${esc(ing.unit)}</strong></span><span class="text-[10px] font-bold shrink-0 ${has ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}">${has ? 'En refri' : 'Falta'}</span></div>`;
+        }).join('');
+        document.getElementById('mDetailSteps').innerHTML = rec.steps.map((s, i) => `<li class="flex gap-2.5"><span class="w-5 h-5 rounded-full bg-indigo-600 text-white text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">${i + 1}</span><span class="safe-text">${esc(s)}</span></li>`).join('');
+      } else {
+        document.getElementById('cookMealName').textContent = rec.name;
+        document.getElementById('cookStepBadge').textContent = `Paso ${ui.cookStep + 1} de ${rec.steps.length}`;
+        document.getElementById('cookStepBody').textContent = rec.steps[ui.cookStep] || '';
+      }
+    }
+
+    function openExDetail(exId) {
+      const ex = appState.globalExercises.find(e => e.id === exId);
+      if (!ex) return;
+      ui.detailExId = exId;
+      document.getElementById('exDetailBadges').innerHTML = `<span class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-500/25 text-emerald-800 dark:text-emerald-200">${esc(ex.muscle)}</span><span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-500/25 text-indigo-800 dark:text-indigo-200">${esc(ex.equip)}</span>`;
+      document.getElementById('exDetailTitle').textContent = ex.name;
+      document.getElementById('exDetailMeta').textContent = `${ex.sets} series · ${esc(ex.reps)} · Descanso ${esc(ex.rest)} · Nivel ${esc(ex.level)}`;
+      document.getElementById('exDetailSteps').textContent = ex.steps;
+      document.getElementById('exDetailTip').textContent = ex.tip;
+      const m = document.getElementById('exDetailModal'); m.classList.remove('hidden'); m.classList.add('flex');
+    }
+
+    function openSwapModal(iso, slot) {
+      const prof = getProf();
+      const dk = dayKeyOf(iso);
+      const currentId = (prof.scheduleByDate?.[iso]?.[slot]) || (prof.scheduleWeekly?.[dk]?.[slot]) || '';
+      ui.swapCtx = { iso, slot };
+      document.getElementById('swapSub').textContent = `${fmtDateLong(iso)} · ${slot}`;
+      document.getElementById('swapSlotSelect').value = slot;
+      document.getElementById('swapSelect').innerHTML = appState.globalRecipes.map(r => `<option value="${r.id}" ${r.id === currentId ? 'selected' : ''}>${esc(r.name)} (${r.kcal} kcal)</option>`).join('');
+      const m = document.getElementById('swapMealModal'); m.classList.remove('hidden'); m.classList.add('flex');
+    }
+
+    // ==================== EVENTOS DINÁMICOS ====================
+    function bindDynamic(root) {
+      root.querySelectorAll('.chk-t').forEach(ch => ch.addEventListener('change', () => {
+        const t = getProf().tasks.find(x => x.id === ch.dataset.chkT);
+        if (t) { t.completed = ch.checked; save(ch.checked ? 'Completado' : 'Pendiente'); }
+      }));
+      root.querySelectorAll('.ed-t').forEach(b => b.addEventListener('click', () => openTaskEditById(b.dataset.edT)));
+      root.querySelectorAll('.del-t').forEach(b => b.addEventListener('click', () => {
+        const p = getProf(); p.tasks = p.tasks.filter(x => x.id !== b.dataset.delT); save('Eliminado');
+      }));
+      root.querySelectorAll('.foc-t').forEach(b => b.addEventListener('click', () => {
+        const t = getProf().tasks.find(x => x.id === b.dataset.focT);
+        document.getElementById('focusTitle').textContent = t ? t.title : 'Sesión de enfoque';
+        const m = document.getElementById('focusModal'); m.classList.remove('hidden'); m.classList.add('flex');
+      }));
+      root.querySelectorAll('.open-meal').forEach(b => b.addEventListener('click', () => openMealModal(b.dataset.openMeal, false)));
+      root.querySelectorAll('.cook-meal').forEach(b => b.addEventListener('click', () => openMealModal(b.dataset.cookMeal, true)));
+      root.querySelectorAll('.swap-meal').forEach(b => b.addEventListener('click', () => openSwapModal(b.dataset.swapIso, b.dataset.swapSlot)));
+    }
+
+    // ==================== EXPORTAR (PERFIL ÚNICO VS TODOS) & IMPORTAR JSON ====================
+    function downloadJson(obj, filename) {
+      const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = filename; a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    document.getElementById('btnExportProfile').addEventListener('click', () => {
+      const selId = document.getElementById('exportProfSelect').value;
+      const sp = appState.profiles.find(x => x.id === selId) || getProf();
+      const safeName = sp.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'perfil';
+      const payload = {
+        exportType: 'profile',
+        schemaVersion: '2.2',
+        exportedAt: new Date().toISOString(),
+        profile: sp,
+        customRecipes: appState.globalRecipes.filter(r => !DEFAULT_RECIPES.some(d => d.id === r.id)),
+        customExercises: appState.globalExercises.filter(e => !DEFAULT_EXERCISES.some(d => d.id === e.id))
+      };
+      downloadJson(payload, `agenda-viva-perfil-${safeName}-${TODAY_ISO}.json`);
+      toast(`Perfil "${sp.name}" exportado`);
+    });
+
+    document.getElementById('btnExportFull').addEventListener('click', () => {
+      const payload = { ...appState, exportType: 'full', schemaVersion: '2.2', exportedAt: new Date().toISOString() };
+      downloadJson(payload, `agenda-viva-todos-los-perfiles-${TODAY_ISO}.json`);
+      toast(`Respaldo de ${appState.profiles.length} perfil(es) exportado`);
+    });
+
+    document.getElementById('importJsonFile').addEventListener('change', (e) => {
+      const file = e.target.files?.[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const migrated = migrateBackup(JSON.parse(String(reader.result)));
+          if (!migrated) { toast('Archivo JSON no válido'); return; }
+          ui.pendingImport = migrated;
+          const info = document.getElementById('importPreviewInfo');
+          const opts = document.getElementById('importOptionsBox');
+
+          if (migrated.exportType === 'profile') {
+            info.innerHTML = `<div><strong>Tipo:</strong> Perfil individual — <strong>${esc(migrated.profile.emoji)} ${esc(migrated.profile.name)}</strong></div><div><strong>Entradas:</strong> ${migrated.profile.tasks.length} · <strong>Versión:</strong> ${esc(migrated.schemaVersion)}</div>`;
+            opts.innerHTML = `
+              <label class="elevated-surface bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center gap-2 text-xs font-bold cursor-pointer"><input type="radio" name="impMode" value="new_prof" checked /><span>Agregar como un nuevo perfil separado</span></label>
+              <label class="elevated-surface bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center gap-2 text-xs font-bold cursor-pointer"><input type="radio" name="impMode" value="overwrite_active" /><span>Reemplazar el perfil activo actual (${esc(getProf().name)})</span></label>
+            `;
+          } else {
+            info.innerHTML = `<div><strong>Tipo:</strong> Respaldo completo (${migrated.profiles.length} perfil(es))</div><div><strong>Versión:</strong> ${esc(migrated.schemaVersion)}</div>`;
+            opts.innerHTML = `
+              <label class="elevated-surface bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center gap-2 text-xs font-bold cursor-pointer"><input type="radio" name="impMode" value="merge" checked /><span>Combinar perfiles y catálogos con los actuales</span></label>
+              <label class="elevated-surface bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center gap-2 text-xs font-bold cursor-pointer"><input type="radio" name="impMode" value="replace_all" /><span>Reemplazar todo el espacio actual</span></label>
+            `;
+          }
+          const m = document.getElementById('importPreviewModal'); m.classList.remove('hidden'); m.classList.add('flex');
+        } catch (_) { toast('Error al leer el archivo JSON'); }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    document.getElementById('confirmImportBtn').addEventListener('click', () => {
+      const imp = ui.pendingImport; if (!imp) return;
+      const mode = document.querySelector('input[name="impMode"]:checked')?.value;
+      appState.globalRecipes = mergeById(appState.globalRecipes, imp.customRecipes || imp.globalRecipes || []);
+      appState.globalExercises = mergeById(appState.globalExercises, imp.customExercises || imp.globalExercises || []);
+
+      if (imp.exportType === 'profile') {
+        const p = normalizeProfile(imp.profile);
+        if (mode === 'new_prof') {
+          p.id = 'prof-' + Date.now();
+          appState.profiles.push(p);
+          appState.activeProfileId = p.id;
+        } else {
+          const idx = appState.profiles.findIndex(x => x.id === appState.activeProfileId);
+          if (idx >= 0) { p.id = appState.profiles[idx].id; appState.profiles[idx] = p; }
+        }
+      } else {
+        if (mode === 'replace_all') {
+          appState.profiles = imp.profiles;
+          appState.activeProfileId = imp.activeProfileId || imp.profiles[0].id;
+        } else {
+          const map = new Map(appState.profiles.map(p => [p.id, p]));
+          imp.profiles.forEach(p => {
+            if (map.has(p.id)) map.set(p.id + '-' + Math.floor(Math.random() * 999), { ...p, id: p.id + '-' + Math.floor(Math.random() * 999), name: `${p.name} (Importado)` });
+            else map.set(p.id, p);
+          });
+          appState.profiles = Array.from(map.values());
+        }
+      }
+      ui.pendingImport = null;
+      document.getElementById('importPreviewModal').classList.add('hidden');
+      save('Importación completada');
+    });
+
+    // ==================== EVENTOS ESTÁTICOS ====================
+    document.querySelectorAll('.nav-desk, .nav-mob').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
+    document.getElementById('deskProfSelect').addEventListener('change', (e) => { appState.activeProfileId = e.target.value; save(`Perfil: ${getProf().name}`); });
+    document.getElementById('exportProfSelect').addEventListener('change', updateExportSummaries);
+
+    const openProfModal = () => { renderProfilesModal(); const m = document.getElementById('profilesModal'); m.classList.remove('hidden'); m.classList.add('flex'); };
+    document.getElementById('btnOpenProfilesDesk').addEventListener('click', openProfModal);
+    document.getElementById('btnOpenProfilesMob').addEventListener('click', openProfModal);
+    document.getElementById('btnOpenProfilesSync').addEventListener('click', openProfModal);
+    document.getElementById('closeProfilesModal').addEventListener('click', () => document.getElementById('profilesModal').classList.add('hidden'));
+
+    document.getElementById('createProfileForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = document.getElementById('newProfName').value.trim(); if (!name) return;
+      const np = createProfile({ id: 'prof-' + Date.now(), name, emoji: document.getElementById('newProfEmoji').value.trim() || '🌟', color: document.getElementById('newProfColor').value });
+      appState.profiles.push(np); appState.activeProfileId = np.id;
+      document.getElementById('newProfName').value = '';
+      renderProfilesModal(); save(`Perfil "${name}" creado`);
+    });
+
+    document.getElementById('btnQuickFamilyProfile').addEventListener('click', () => {
+      const np = createProfile({ id: 'prof-fam-' + Date.now(), name: 'Pareja / Familia', emoji: '🏡', color: 'bg-emerald-600' });
+      appState.profiles.push(np); appState.activeProfileId = np.id;
+      renderProfilesModal(); save('Perfil "Pareja / Familia" creado');
+    });
+
+    const toggleTheme = () => { document.documentElement.classList.toggle('dark'); };
+    document.getElementById('themeBtnDesk').addEventListener('click', toggleTheme);
+    document.getElementById('themeBtnMob').addEventListener('click', toggleTheme);
+    document.getElementById('toastClose').addEventListener('click', () => document.getElementById('toastBox').classList.add('hidden'));
+
+    document.getElementById('btnEnableNotifHoy').addEventListener('click', async () => {
+      getAudio();
+      playAlarmChime();
+      triggerVibration();
+      if ('Notification' in window && Notification.permission !== 'granted') {
+        const perm = await Notification.requestPermission();
+        toast(perm === 'granted' ? 'Alertas y notificaciones activadas' : 'Sonido y vibración listos');
+      } else {
+        toast('Alertas de sonido y vibración activas');
+      }
+    });
+
+    document.getElementById('btnTestAlarmSound').addEventListener('click', () => {
+      triggerTaskAlarm({ kind: 'reminder', title: 'Prueba de Alarma y Vibración', time: 'Ahora', alertMode: 'both' }, 'Si escuchas el tono y vibra tu equipo, las alertas funcionan correctamente.');
+    });
+
+    document.getElementById('btnAlarmDismiss').addEventListener('click', stopRingingAlarm);
+    document.getElementById('btnAlarmSnooze').addEventListener('click', () => {
+      const t = ui.activeRingTask;
+      stopRingingAlarm();
+      if (t) {
+        const now = new Date(Date.now() + 5 * 60000);
+        const hh = String(now.getHours()).padStart(2, '0');
+        const mm = String(now.getMinutes()).padStart(2, '0');
+        getProf().tasks.push({
+          ...t,
+          id: 'snooze-' + Date.now(),
+          title: `${t.title} (Pospuesto)`,
+          date: toISO(now),
+          time: `${hh}:${mm}`,
+          repeat: 'once',
+          alertLead: 0,
+          completed: false
+        });
+        save(`Pospuesto 5 min (${hh}:${mm})`);
+      }
+    });
+
+    document.getElementById('magicInput').addEventListener('input', (e) => {
+      const p = parseMagic(e.target.value), prev = document.getElementById('magicPreview');
+      if (!p || !p.title) { prev.classList.add('hidden'); return; }
+      prev.classList.remove('hidden'); prev.classList.add('flex');
+      prev.innerHTML = `<span class="font-bold text-indigo-700 dark:text-indigo-300">${p.kind === 'reminder' ? '⏰ Recordatorio' : '📌 Actividad'}:</span><span>${esc(p.title)}</span><span class="px-2 py-0.5 rounded bg-white dark:bg-[#0B1120] font-bold">${p.date === TODAY_ISO ? 'Hoy' : p.date} ${p.time}</span><span class="px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-500/25 font-bold">${p.priority}</span>`;
+    });
+
+    document.getElementById('magicForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const inp = document.getElementById('magicInput'), p = parseMagic(inp.value);
+      if (!p || !p.title) return;
+      getProf().tasks.push({ id: 't-' + Date.now(), ...p, completed: false });
+      inp.value = ''; document.getElementById('magicPreview').classList.add('hidden');
+      save(p.kind === 'reminder' ? 'Recordatorio agregado' : 'Actividad agregada');
+    });
+
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const voiceBtn = document.getElementById('btnVoice');
+    if (SR) {
+      const rec = new SR(); rec.lang = 'es-MX';
+      voiceBtn.addEventListener('click', () => { voiceBtn.classList.add('voice-recording'); rec.start(); });
+      rec.onresult = (ev) => { document.getElementById('magicInput').value = ev.results[0][0].transcript; document.getElementById('magicInput').dispatchEvent(new Event('input')); };
+      rec.onend = () => voiceBtn.classList.remove('voice-recording');
+    } else { voiceBtn.classList.add('hidden'); }
+
+    document.getElementById('deskMagicBtn').addEventListener('click', () => { setTab('hoy'); document.getElementById('magicInput').focus(); });
+    window.addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setTab('hoy'); document.getElementById('magicInput').focus(); } });
+
+    document.querySelectorAll('.hfilter-btn').forEach(b => b.addEventListener('click', () => { ui.hoyFilter = b.dataset.hfilter; renderHoy(); }));
+    document.getElementById('hoyTypeFilter').addEventListener('change', (e) => { ui.hoyTypeFilter = e.target.value; renderHoy(); });
+    document.getElementById('agendaTypeFilter').addEventListener('change', (e) => { ui.agendaTypeFilter = e.target.value; renderAgenda(); });
+    document.querySelectorAll('.remfilter-btn').forEach(b => b.addEventListener('click', () => { ui.remFilter = b.dataset.remfilter; renderExclusiveReminders(); }));
+
+    document.getElementById('btnNewActHoy').addEventListener('click', () => openActivityModal(null, TODAY_ISO));
+    document.getElementById('mobQuickActBtn').addEventListener('click', () => openActivityModal(null, TODAY_ISO));
+    document.getElementById('btnAgNewActGlobal').addEventListener('click', () => openActivityModal(null, ui.agendaDate));
+    document.getElementById('closeActModal').addEventListener('click', () => document.getElementById('activityModal').classList.add('hidden'));
+    document.getElementById('cancelActModal').addEventListener('click', () => document.getElementById('activityModal').classList.add('hidden'));
+
+    document.getElementById('btnNewRemHoy').addEventListener('click', () => openReminderModal(null, TODAY_ISO));
+    document.getElementById('mobQuickRemBtn').addEventListener('click', () => openReminderModal(null, TODAY_ISO));
+    document.getElementById('btnNewRemExclusive').addEventListener('click', () => openReminderModal(null, TODAY_ISO));
+    document.getElementById('btnAgNewRemGlobal').addEventListener('click', () => openReminderModal(null, ui.agendaDate));
+    document.getElementById('closeRemModal').addEventListener('click', () => document.getElementById('reminderModal').classList.add('hidden'));
+    document.getElementById('cancelRemModal').addEventListener('click', () => document.getElementById('reminderModal').classList.add('hidden'));
 
     document.getElementById('aAlertLead').addEventListener('change', (e) => {
       document.getElementById('aCustomLeadBox').classList.toggle('hidden', e.target.value !== 'custom');
@@ -2706,618 +3013,323 @@
 
     document.getElementById('activityForm').addEventListener('submit', (e) => {
       e.preventDefault();
-      const prof = getProf();
-      const editId = document.getElementById('aEditId').value;
       const title = document.getElementById('aTitle').value.trim(); if (!title) return;
-      const date = document.getElementById('aDate').value || TODAY_ISO;
-      const time = document.getElementById('aTime').value;
-      const priority = document.getElementById('aPrio').value;
-      const tag = document.getElementById('aTag').value;
-      const repeat = document.getElementById('aRepeat').value;
+      const prof = getProf(); const editId = document.getElementById('aEditId').value;
       const leadSel = document.getElementById('aAlertLead').value;
       const alertLead = leadSel === 'custom' ? Math.max(1, Number(document.getElementById('aCustomLeadMin').value) || 15) : Number(leadSel);
-      const alertMode = document.getElementById('aAlertMode').value;
-
-      if (editId) {
-        const t = prof.tasks.find(x => x.id === editId);
-        if (t) Object.assign(t, { kind: 'activity', title, date, time, priority, tag, repeat, alertLead, alertMode });
-      } else {
-        prof.tasks.unshift({ id: 't-' + Date.now(), kind: 'activity', title, date, time, priority, tag, repeat, alertLead, alertMode, completed: false });
-      }
+      const data = {
+        kind: 'activity',
+        title,
+        date: document.getElementById('aDate').value || TODAY_ISO,
+        time: document.getElementById('aTime').value,
+        priority: document.getElementById('aPrio').value,
+        tag: document.getElementById('aTag').value,
+        repeat: document.getElementById('aRepeat').value,
+        alertLead,
+        alertMode: document.getElementById('aAlertMode').value
+      };
+      if (editId) { const ex = prof.tasks.find(x => x.id === editId); if (ex) Object.assign(ex, data); }
+      else prof.tasks.push({ id: 't-' + Date.now(), ...data, completed: false });
       document.getElementById('activityModal').classList.add('hidden');
       save(editId ? 'Actividad actualizada' : 'Actividad guardada');
     });
 
     document.getElementById('reminderForm').addEventListener('submit', (e) => {
       e.preventDefault();
-      const prof = getProf();
-      const editId = document.getElementById('rEditId').value;
       const title = document.getElementById('rTitle').value.trim(); if (!title) return;
-      const date = document.getElementById('rDate').value || TODAY_ISO;
-      const time = document.getElementById('rTime').value || '09:00';
-      const priority = document.getElementById('rPrio').value;
-      const repeat = document.getElementById('rRepeat').value;
+      const prof = getProf(); const editId = document.getElementById('rEditId').value;
       const leadSel = document.getElementById('rAlertLead').value;
-      const alertLead = leadSel === 'custom' ? Math.max(1, Number(document.getElementById('rCustomLeadMin').value) || 10) : Number(leadSel);
-      const alertMode = document.getElementById('rAlertMode').value;
-
-      if (editId) {
-        const t = prof.tasks.find(x => x.id === editId);
-        if (t) Object.assign(t, { kind: 'reminder', title, date, time, priority, tag: 'recordatorio', repeat, alertLead, alertMode });
-      } else {
-        prof.tasks.unshift({ id: 't-' + Date.now(), kind: 'reminder', title, date, time, priority, tag: 'recordatorio', repeat, alertLead, alertMode, completed: false });
-      }
+      const alertLead = leadSel === 'custom' ? Math.max(1, Number(document.getElementById('rCustomLeadMin').value) || 15) : Number(leadSel);
+      const data = {
+        kind: 'reminder',
+        title,
+        date: document.getElementById('rDate').value || TODAY_ISO,
+        time: document.getElementById('rTime').value || '09:00',
+        priority: document.getElementById('rPrio').value,
+        tag: 'personal',
+        repeat: document.getElementById('rRepeat').value,
+        alertLead,
+        alertMode: document.getElementById('rAlertMode').value
+      };
+      if (editId) { const ex = prof.tasks.find(x => x.id === editId); if (ex) Object.assign(ex, data); }
+      else prof.tasks.push({ id: 'r-' + Date.now(), ...data, completed: false });
       document.getElementById('reminderModal').classList.add('hidden');
       save(editId ? 'Recordatorio actualizado' : 'Recordatorio programado');
     });
 
-    ['closeActModal', 'cancelActModal'].forEach(id => document.getElementById(id).addEventListener('click', () => document.getElementById('activityModal').classList.add('hidden')));
-    ['closeRemModal', 'cancelRemModal'].forEach(id => document.getElementById(id).addEventListener('click', () => document.getElementById('reminderModal').classList.add('hidden')));
+    document.getElementById('btnWaterPlus').addEventListener('click', () => { const p = getProf(); p.hydration[TODAY_ISO] = (p.hydration[TODAY_ISO] || 0) + 1; save('+1 vaso de agua'); });
+    document.getElementById('btnWaterMinus').addEventListener('click', () => { const p = getProf(); p.hydration[TODAY_ISO] = Math.max(0, (p.hydration[TODAY_ISO] || 0) - 1); save(); });
+    document.getElementById('btnGoWorkoutHoy').addEventListener('click', () => { ui.workoutDay = TODAY_KEY; setTab('entreno'); renderEntreno(); });
+    document.getElementById('btnGoComidasHoy').addEventListener('click', () => setTab('comidas'));
 
-    function bindDynamic(scope) {
-      scope.querySelectorAll('.chk-t').forEach(c => c.addEventListener('change', () => {
-        const t = getProf().tasks.find(x => x.id === c.dataset.chkT);
-        if (t) { t.completed = c.checked; save(c.checked ? 'Completado' : 'Pendiente'); }
-      }));
-      scope.querySelectorAll('.ed-t').forEach(b => b.addEventListener('click', () => {
-        const t = getProf().tasks.find(x => x.id === b.dataset.edT);
-        if (!t) return;
-        if (t.kind === 'reminder') openReminderModal(t); else openActivityModal(t);
-      }));
-      scope.querySelectorAll('.del-t').forEach(b => b.addEventListener('click', () => {
-        const prof = getProf();
-        prof.tasks = prof.tasks.filter(x => x.id !== b.dataset.delT);
-        save('Eliminado');
-      }));
-      scope.querySelectorAll('.foc-t').forEach(b => b.addEventListener('click', () => {
-        const t = getProf().tasks.find(x => x.id === b.dataset.focT);
-        openFocus(t ? t.title : 'Sesión de concentración');
-      }));
-      scope.querySelectorAll('.open-meal').forEach(b => b.addEventListener('click', () => openMealModal(b.dataset.openMeal, false)));
-      scope.querySelectorAll('.cook-meal').forEach(b => b.addEventListener('click', () => openMealModal(b.dataset.cookMeal, true)));
-      scope.querySelectorAll('.swap-meal').forEach(b => b.addEventListener('click', () => openSwapModal(b.dataset.swapIso, b.dataset.swapSlot)));
-    }
+    const openExpress = () => { const ex = appState.globalRecipes.find(r => r.prep <= 15); if (ex) openMealModal(ex.id, true); };
+    document.getElementById('btnHoyExpress').addEventListener('click', openExpress);
+    document.getElementById('btnComidasExpress').addEventListener('click', openExpress);
 
-    // ==================== MODAL RECETA & MODO COCINA ====================
-    function openMealModal(recId, startCook) {
-      const rec = appState.globalRecipes.find(r => r.id === recId); if (!rec) return;
-      ui.detailMealId = rec.id; ui.detailPortions = rec.basePortions || 1; ui.cookMode = startCook; ui.cookStep = 0;
-      const dSel = document.getElementById('mDupDay');
-      dSel.innerHTML = DAYS.map(d => `<option value="${d.id}" ${d.id === TODAY_KEY ? 'selected' : ''}>${d.label}</option>`).join('');
-      document.getElementById('mDupSlot').value = rec.type || 'Comida';
-      renderMealModal();
-      const m = document.getElementById('mealModal'); m.classList.remove('hidden'); m.classList.add('flex');
-    }
+    document.querySelectorAll('.agmode-btn').forEach(b => b.addEventListener('click', () => { ui.agendaMode = b.dataset.agmode; renderAgenda(); }));
+    const stepAgenda = (dir) => {
+      if (ui.agendaMode === 'day') ui.agendaDate = addDays(ui.agendaDate, dir);
+      else if (ui.agendaMode === 'week') ui.agendaDate = addDays(ui.agendaDate, dir * 7);
+      else if (ui.agendaMode === 'month') {
+        ui.agendaMonth += dir;
+        if (ui.agendaMonth < 0) { ui.agendaMonth = 11; ui.agendaYear--; }
+        if (ui.agendaMonth > 11) { ui.agendaMonth = 0; ui.agendaYear++; }
+      } else { ui.agendaYear += dir; }
+      renderAgenda();
+    };
+    document.getElementById('btnAgPrev').addEventListener('click', () => stepAgenda(-1));
+    document.getElementById('btnAgNext').addEventListener('click', () => stepAgenda(1));
+    document.getElementById('btnAgToday').addEventListener('click', () => { ui.agendaDate = TODAY_ISO; ui.agendaMonth = new Date().getMonth(); ui.agendaYear = new Date().getFullYear(); renderAgenda(); });
 
-    function renderMealModal() {
-      const rec = appState.globalRecipes.find(r => r.id === ui.detailMealId); if (!rec) return;
-      const mult = ui.detailPortions / (rec.basePortions || 1);
-      document.getElementById('mealDetailNormal').classList.toggle('hidden', ui.cookMode);
-      document.getElementById('mealDetailCook').classList.toggle('hidden', !ui.cookMode);
-      if (!ui.cookMode) {
-        document.getElementById('mDetailBadges').innerHTML = `<span class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-500/25 text-amber-800 dark:text-amber-200">${rec.type}</span><span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-slate-200 dark:bg-[#1E293B] text-slate-700 dark:text-[#CBD5E1]">⏱ ${rec.prep} min</span>`;
-        document.getElementById('mDetailTitle').textContent = rec.name;
-        document.getElementById('mDetailMacros').textContent = `🔥 ${Math.round(rec.kcal * mult)} kcal · P: ${Math.round(rec.p * mult)}g · C: ${Math.round(rec.c * mult)}g · G: ${Math.round(rec.g * mult)}g`;
-        document.getElementById('mDetailPortions').textContent = String(ui.detailPortions);
-        const prof = getProf();
-        document.getElementById('mDetailIngs').innerHTML = rec.ings.map(i => {
-          const has = (prof.refri || []).some(rf => i.name.toLowerCase().includes(rf.toLowerCase()));
-          const q = fmtQ(Number(i.qty) * mult);
-          return `<div class="p-2.5 rounded-xl border ${has ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-500/15' : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#1E293B]'} flex justify-between text-xs"><span class="font-semibold text-slate-900 dark:text-[#F8FAFC]">${esc(i.name)}</span><span class="font-bold text-slate-600 dark:text-[#CBD5E1]">${esc(`${q} ${i.unit}`.trim())}</span></div>`;
-        }).join('');
-        document.getElementById('mDetailSteps').innerHTML = rec.steps.map((st, idx) => `<li class="flex gap-2.5"><span class="w-5 h-5 rounded-full bg-indigo-600 text-white text-[11px] font-bold flex items-center justify-center shrink-0">${idx + 1}</span><span>${esc(st)}</span></li>`).join('');
-      } else {
-        document.getElementById('cookMealName').textContent = rec.name;
-        document.getElementById('cookStepBadge').textContent = `Paso ${ui.cookStep + 1} de ${rec.steps.length}`;
-        document.getElementById('cookStepBody').textContent = rec.steps[ui.cookStep];
-      }
-    }
+    document.getElementById('workoutDaySelect').addEventListener('change', (e) => { ui.workoutDay = e.target.value; renderEntreno(); });
+    document.querySelectorAll('.rest-btn').forEach(b => b.addEventListener('click', () => startRestTimer(Number(b.dataset.rest))));
+    document.getElementById('btnRestStop').addEventListener('click', stopRestTimer);
+    document.getElementById('closeExDetail').addEventListener('click', () => document.getElementById('exDetailModal').classList.add('hidden'));
+    document.getElementById('btnAddExFromDetail').addEventListener('click', () => { if (ui.detailExId) addExToRoutine(ui.detailExId); document.getElementById('exDetailModal').classList.add('hidden'); });
 
-    let cookInt = null, cookSec = 300;
-    function updateCookT() {
-      document.getElementById('cookTimerTxt').textContent = `${String(Math.floor(Math.max(0, cookSec) / 60)).padStart(2, '0')}:${String(Math.max(0, cookSec) % 60).padStart(2, '0')}`;
-    }
-
-    // ==================== MODALES TÉCNICA, SWAP, CREAR GLOBAL & PERFILES ====================
-    function openExDetail(exId) {
-      const ex = appState.globalExercises.find(e => e.id === exId); if (!ex) return;
-      ui.detailExId = ex.id;
-      document.getElementById('exDetailBadges').innerHTML = `<span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-500/25 text-emerald-800 dark:text-emerald-200">${esc(ex.muscle)}</span><span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-500/25 text-indigo-800 dark:text-indigo-200">${esc(ex.equip)}</span>`;
-      document.getElementById('exDetailTitle').textContent = ex.name;
-      document.getElementById('exDetailMeta').textContent = `${ex.sets} series · ${ex.reps} reps · Descanso ${ex.rest}`;
-      document.getElementById('exDetailSteps').textContent = ex.steps;
-      document.getElementById('exDetailTip').textContent = ex.tip;
-      const m = document.getElementById('exDetailModal'); m.classList.remove('hidden'); m.classList.add('flex');
-    }
-
-    function openSwapModal(iso, defaultSlot) {
-      const prof = getProf();
-      const dk = dayKeyOf(iso);
-      const slot = defaultSlot || 'Comida';
-      ui.swapCtx = { iso, dk };
-      document.getElementById('swapSub').textContent = `${iso} (${DAYS.find(d => d.id === dk)?.label})`;
-      document.getElementById('swapSlotSelect').value = slot;
-      const merged = { ...(prof.scheduleWeekly?.[dk] || {}), ...(prof.scheduleByDate?.[iso] || {}) };
-      const curId = merged[slot] || appState.globalRecipes[0].id;
-      document.getElementById('swapSelect').innerHTML = appState.globalRecipes.map(r => `<option value="${r.id}" ${r.id === curId ? 'selected' : ''}>${r.type}: ${esc(r.name)}</option>`).join('');
-      const m = document.getElementById('swapMealModal'); m.classList.remove('hidden'); m.classList.add('flex');
-    }
-
-    // ==================== COMPARTIR LISTA DEL SÚPER ====================
-    function renderShareSuperTargets() {
-      const prof = getProf();
-      const others = appState.profiles.filter(p => p.id !== prof.id);
-      const wrap = document.getElementById('shareSuperTargets');
-      if (!others.length) {
-        wrap.innerHTML = `<p class="text-xs text-slate-500 dark:text-[#94A3B8]">Crea otro perfil en el Centro de Perfiles para poder compartir.</p>`;
-        return;
-      }
-      wrap.innerHTML = others.map(o => {
-        const chk = (prof.superShareWith || []).includes(o.id);
-        return `<label class="flex items-center gap-2 p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold cursor-pointer"><input type="checkbox" value="${o.id}" ${chk ? 'checked' : ''} class="sh-target w-4 h-4 accent-indigo-600" /><span>${esc(o.emoji)} ${esc(o.name)}</span></label>`;
-      }).join('');
-    }
-
-    // ==================== EXPORTACIÓN E IMPORTACIÓN JSON ====================
-    function downloadJsonFile(obj, filename) {
-      const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url; a.download = filename; a.click();
-      URL.revokeObjectURL(url);
-    }
-
-    function openImportPreview(rawData) {
-      const m = migrateBackup(rawData);
-      if (!m) { toast('Archivo JSON no válido'); return; }
-      ui.pendingImport = m;
-      const info = document.getElementById('importPreviewInfo');
-      const opts = document.getElementById('importOptionsBox');
-
-      if (m.exportType === 'profile') {
-        const p = m.profile;
-        info.innerHTML = `
-          <div><strong>Tipo de archivo:</strong> Un solo perfil (${esc(p.emoji)} <strong>${esc(p.name)}</strong>)</div>
-          <div><strong>Entradas:</strong> ${p.tasks.length} · <strong>Días en súper:</strong> ${p.superExtras.length} extras</div>
-        `;
-        opts.innerHTML = `
-          <label class="elevated-surface bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center gap-2.5 text-xs font-bold cursor-pointer">
-            <input type="radio" name="impMode" value="new_prof" checked class="accent-emerald-600" />
-            <span>Crear como perfil nuevo independiente</span>
-          </label>
-          <label class="elevated-surface bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center gap-2.5 text-xs font-bold cursor-pointer">
-            <input type="radio" name="impMode" value="replace_act" class="accent-emerald-600" />
-            <span>Reemplazar datos del perfil activo actual (${esc(getProf().name)})</span>
-          </label>
-        `;
-      } else {
-        const totT = m.profiles.reduce((a, x) => a + x.tasks.length, 0);
-        info.innerHTML = `
-          <div><strong>Tipo de archivo:</strong> Respaldo completo (${m.profiles.length} perfil(es))</div>
-          <div><strong>Perfiles incluidos:</strong> ${m.profiles.map(x => `${esc(x.emoji)} ${esc(x.name)}`).join(', ')}</div>
-          <div><strong>Total de entradas:</strong> ${totT}</div>
-        `;
-        opts.innerHTML = `
-          <label class="elevated-surface bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center gap-2.5 text-xs font-bold cursor-pointer">
-            <input type="radio" name="impMode" value="merge_full" checked class="accent-emerald-600" />
-            <span>Fusionar con mis perfiles actuales (conserva existentes)</span>
-          </label>
-          <label class="elevated-surface bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center gap-2.5 text-xs font-bold cursor-pointer">
-            <input type="radio" name="impMode" value="replace_full" class="accent-emerald-600" />
-            <span>Reemplazar todo por los perfiles del archivo</span>
-          </label>
-        `;
-      }
-      const mod = document.getElementById('importPreviewModal'); mod.classList.remove('hidden'); mod.classList.add('flex');
-    }
-
-    document.getElementById('confirmImportBtn').addEventListener('click', () => {
-      const m = ui.pendingImport; if (!m) return;
-      const mode = document.querySelector('input[name="impMode"]:checked')?.value;
-      appState.globalRecipes = mergeById(appState.globalRecipes, m.globalRecipes || m.customRecipes || []);
-      appState.globalExercises = mergeById(appState.globalExercises, m.globalExercises || m.customExercises || []);
-
-      if (m.exportType === 'profile') {
-        const p = { ...m.profile };
-        if (mode === 'new_prof') {
-          p.id = 'prof-' + Date.now();
-          p.name = `${p.name} (Importado)`;
-          appState.profiles.push(p);
-          appState.activeProfileId = p.id;
-        } else {
-          const idx = appState.profiles.findIndex(x => x.id === appState.activeProfileId);
-          if (idx >= 0) appState.profiles[idx] = { ...p, id: appState.activeProfileId };
-        }
-      } else {
-        if (mode === 'replace_full') {
-          appState.profiles = m.profiles;
-          appState.activeProfileId = m.activeProfileId || m.profiles[0].id;
-          appState.sharedSuperLists = m.sharedSuperLists || [];
-        } else {
-          const map = new Map(appState.profiles.map(x => [x.id, x]));
-          m.profiles.forEach(np => {
-            if (map.has(np.id)) map.set(np.id + '-imp-' + Date.now().toString().slice(-3), { ...np, id: np.id + '-imp-' + Date.now().toString().slice(-3), name: np.name + ' (Copia)' });
-            else map.set(np.id, np);
-          });
-          appState.profiles = Array.from(map.values());
-          appState.sharedSuperLists = mergeById(appState.sharedSuperLists || [], m.sharedSuperLists || []);
-        }
-      }
-      ui.pendingImport = null;
-      document.getElementById('importPreviewModal').classList.add('hidden');
-      save('Importación completada');
+    document.getElementById('btnCreateCustomEx').addEventListener('click', () => { const m = document.getElementById('createExModal'); m.classList.remove('hidden'); m.classList.add('flex'); });
+    document.getElementById('closeCreateEx').addEventListener('click', () => document.getElementById('createExModal').classList.add('hidden'));
+    document.getElementById('cancelCreateEx').addEventListener('click', () => document.getElementById('createExModal').classList.add('hidden'));
+    document.getElementById('createExForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = document.getElementById('newExName').value.trim(); if (!name) return;
+      const muscle = document.getElementById('newExMuscle').value;
+      const sr = document.getElementById('newExSetsReps').value; const sets = parseInt(sr, 10) || 3;
+      const ex = { id: 'gex-' + Date.now(), name, muscle, equip: document.getElementById('newExEquip').value, level: 'Personalizado', sets, reps: sr, rest: document.getElementById('newExRest').value || '90s', steps: document.getElementById('newExSteps').value.trim() || 'Ejecución controlada.', tip: 'Calienta antes de iniciar.' };
+      appState.globalExercises.unshift(ex); ui.selMuscle = muscle;
+      document.getElementById('createExModal').classList.add('hidden'); e.target.reset();
+      save('Ejercicio global agregado');
     });
 
-    // ==================== POMODORO & VOZ ====================
-    let pomoInt = null, pomoSec = 1500, pomoRun = false;
-    function openFocus(title) {
-      document.getElementById('focusTitle').textContent = title;
-      const m = document.getElementById('focusModal'); m.classList.remove('hidden'); m.classList.add('flex');
-    }
-    function updatePomo() {
-      document.getElementById('pomoDisplay').textContent = `${String(Math.floor(pomoSec / 60)).padStart(2, '0')}:${String(pomoSec % 60).padStart(2, '0')}`;
-    }
+    document.getElementById('recipeSearch').addEventListener('input', (e) => { ui.recQuery = e.target.value; renderComidas(); });
+    document.querySelectorAll('.rslot-btn').forEach(b => b.addEventListener('click', () => { ui.recSlot = b.dataset.rslot; renderComidas(); }));
+    document.getElementById('btnClearRefri').addEventListener('click', () => { getProf().refri = []; save('Refri limpiado'); });
 
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    let recObj = null;
-    if (SR) {
-      recObj = new SR(); recObj.lang = 'es-MX';
-      recObj.onresult = (e) => { document.getElementById('magicInput').value = e.results[0][0].transcript; renderMagicPreview(); };
-      recObj.onend = () => document.getElementById('btnVoice').classList.remove('voice-recording');
-    }
+    document.getElementById('closeMealModal').addEventListener('click', () => { setAmbient('none'); document.getElementById('mealModal').classList.add('hidden'); });
+    document.getElementById('btnPortionMinus').addEventListener('click', () => { if (ui.detailPortions > 1) { ui.detailPortions--; renderMealModal(); } });
+    document.getElementById('btnPortionPlus').addEventListener('click', () => { ui.detailPortions++; renderMealModal(); });
+    document.getElementById('btnStartCook').addEventListener('click', () => { ui.cookMode = true; ui.cookStep = 0; renderMealModal(); });
+    document.getElementById('btnExitCook').addEventListener('click', () => { ui.cookMode = false; renderMealModal(); });
+    document.getElementById('btnCookPrev').addEventListener('click', () => { if (ui.cookStep > 0) { ui.cookStep--; renderMealModal(); } });
+    document.getElementById('btnCookNext').addEventListener('click', () => { const r = appState.globalRecipes.find(x => x.id === ui.detailMealId); if (r && ui.cookStep < r.steps.length - 1) { ui.cookStep++; renderMealModal(); } });
 
-    function renderMagicPreview() {
-      const p = parseMagic(document.getElementById('magicInput').value);
-      const box = document.getElementById('magicPreview');
-      if (!p || !p.title) { box.classList.add('hidden'); return; }
-      box.classList.remove('hidden'); box.classList.add('flex');
-      box.innerHTML = `<span class="font-bold">${p.kind === 'reminder' ? '⏰ Recordatorio:' : '📌 Actividad:'} "${esc(p.title)}"</span><span class="px-2 py-0.5 rounded-full bg-indigo-600 text-white font-bold">${p.date === TOMORROW_ISO ? 'Mañana' : 'Hoy'}</span>${p.time ? `<span class="px-2 py-0.5 rounded-full bg-slate-800 text-white font-bold">${p.time}</span>` : ''}<span class="px-2 py-0.5 rounded-full bg-amber-500 text-white font-bold">!${p.priority}</span>`;
-    }
+    let cookInt = null, cookSec = 300;
+    document.querySelectorAll('.ct-btn').forEach(b => b.addEventListener('click', () => { clearInterval(cookInt); cookSec = Number(b.dataset.ct) * 60; document.getElementById('cookTimerTxt').textContent = `${String(Number(b.dataset.ct)).padStart(2, '0')}:00`; }));
+    document.getElementById('btnCookTimerGo').addEventListener('click', () => {
+      clearInterval(cookInt);
+      cookInt = setInterval(() => {
+        cookSec--;
+        document.getElementById('cookTimerTxt').textContent = `${String(Math.floor(Math.max(0, cookSec) / 60)).padStart(2, '0')}:${String(Math.max(0, cookSec) % 60).padStart(2, '0')}`;
+        if (cookSec <= 0) { clearInterval(cookInt); try { playAlarmChime(); } catch (_) {} toast('¡Tiempo de cocción listo!'); }
+      }, 1000);
+    });
 
-    // ==================== EVENTOS GLOBALES ====================
-    function attachEvents() {
-      document.querySelectorAll('.nav-desk, .nav-mob').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
-
-      const toggleTheme = () => {
-        const isDark = document.documentElement.classList.toggle('dark');
-        try { localStorage.setItem('agenda_viva_theme', isDark ? 'dark' : 'light'); } catch (_) {}
-      };
-      document.getElementById('themeBtnDesk').addEventListener('click', toggleTheme);
-      document.getElementById('themeBtnMob').addEventListener('click', toggleTheme);
-
-      document.getElementById('deskProfSelect').addEventListener('change', (e) => {
-        appState.activeProfileId = e.target.value;
-        save(`Perfil: ${getProf().name}`);
-      });
-      const openProfM = () => { renderProfilesModal(); const m = document.getElementById('profilesModal'); m.classList.remove('hidden'); m.classList.add('flex'); };
-      document.getElementById('btnOpenProfilesDesk').addEventListener('click', openProfM);
-      document.getElementById('btnOpenProfilesMob').addEventListener('click', openProfM);
-      document.getElementById('btnOpenProfilesSync').addEventListener('click', openProfM);
-      document.getElementById('closeProfilesModal').addEventListener('click', () => document.getElementById('profilesModal').classList.add('hidden'));
-
-      document.getElementById('createProfileForm').addEventListener('submit', (e) => {
-        e.preventDefault();
-        const name = document.getElementById('newProfName').value.trim(); if (!name) return;
-        const np = createProfile({ id: 'prof-' + Date.now(), name, emoji: document.getElementById('newProfEmoji').value.trim() || '🌟', color: document.getElementById('newProfColor').value, withDemo: false });
-        appState.profiles.push(np); appState.activeProfileId = np.id;
-        document.getElementById('createProfileForm').reset();
-        document.getElementById('profilesModal').classList.add('hidden');
-        save(`Perfil "${name}" creado`);
-      });
-
-      document.getElementById('btnQuickFamilyProfile').addEventListener('click', () => {
-        const fam = createProfile({ id: 'prof-fam-' + Date.now(), name: 'Pareja / Familia', emoji: '🏠', color: 'bg-emerald-600', withDemo: false });
-        appState.profiles.push(fam); appState.activeProfileId = fam.id;
-        document.getElementById('profilesModal').classList.add('hidden');
-        save('Perfil "Pareja / Familia" creado');
-      });
-
-      document.getElementById('btnNewActHoy').addEventListener('click', () => openActivityModal(null, TODAY_ISO));
-      document.getElementById('btnNewRemHoy').addEventListener('click', () => openReminderModal(null, TODAY_ISO));
-      document.getElementById('mobQuickActBtn').addEventListener('click', () => openActivityModal(null, TODAY_ISO));
-      document.getElementById('mobQuickRemBtn').addEventListener('click', () => openReminderModal(null, TODAY_ISO));
-      document.getElementById('btnAgNewActGlobal').addEventListener('click', () => openActivityModal(null, ui.agendaDate));
-      document.getElementById('btnAgNewRemGlobal').addEventListener('click', () => openReminderModal(null, ui.agendaDate));
-      document.getElementById('btnNewRemExclusive').addEventListener('click', () => openReminderModal(null, TODAY_ISO));
-
-      document.getElementById('btnEnableNotifHoy').addEventListener('click', async () => {
-        try { getAudio(); } catch (_) {}
-        if ('Notification' in window && Notification.permission !== 'granted') {
-          const perm = await Notification.requestPermission();
-          toast(perm === 'granted' ? 'Alertas y notificaciones activadas' : 'Sonido y alarma en pantalla activos');
-        } else {
-          playAlarmChime();
-          toast('Alertas activadas');
+    document.getElementById('btnSendMissingSuper').addEventListener('click', () => {
+      const rec = appState.globalRecipes.find(r => r.id === ui.detailMealId); if (!rec) return;
+      const prof = getProf(); const mult = ui.detailPortions / (rec.basePortions || 1);
+      let added = 0;
+      rec.ings.forEach(ing => {
+        const has = (prof.refri || []).some(rf => ing.name.toLowerCase().includes(rf.toLowerCase()));
+        if (!has) {
+          const qtyStr = `${fmtQ(Number(ing.qty) * mult)} ${ing.unit}`.trim();
+          prof.superExtras.push({ id: 'ext-' + Date.now() + Math.random(), name: ing.name, qty: qtyStr, aisle: ing.aisle || 'Otros', checked: false });
+          added++;
         }
       });
+      save(added ? `${added} faltante(s) enviados al Súper` : 'Ya tienes los ingredientes');
+    });
 
-      document.getElementById('btnTestAlarmSound').addEventListener('click', () => {
-        triggerTaskAlarm({ kind: 'reminder', title: 'Prueba de recordatorio', time: new Date().toTimeString().slice(0, 5), alertMode: 'both' }, 'Probando sonido y vibración...');
-      });
-      document.getElementById('btnAlarmDismiss').addEventListener('click', stopRingingAlarm);
-      document.getElementById('btnAlarmSnooze').addEventListener('click', () => {
-        const t = ui.activeRingTask;
-        stopRingingAlarm();
-        if (t) {
-          const d = new Date(Date.now() + 5 * 60000);
-          const hh = String(d.getHours()).padStart(2, '0');
-          const mm = String(d.getMinutes()).padStart(2, '0');
-          const target = getProf().tasks.find(x => x.id === t.id);
-          if (target) { target.time = `${hh}:${mm}`; target.alertLead = 0; save(`Pospuesto para las ${hh}:${mm}`); }
-        }
-      });
+    document.getElementById('btnDupConfirm').addEventListener('click', () => {
+      const dk = document.getElementById('mDupDay').value, sl = document.getElementById('mDupSlot').value, p = getProf();
+      if (!p.scheduleWeekly[dk]) p.scheduleWeekly[dk] = {};
+      p.scheduleWeekly[dk][sl] = ui.detailMealId;
+      document.getElementById('mealModal').classList.add('hidden');
+      save(`Agendado en ${DAYS.find(d => d.id === dk)?.label}`);
+    });
 
-      document.getElementById('magicInput').addEventListener('input', renderMagicPreview);
-      document.getElementById('magicForm').addEventListener('submit', (e) => {
-        e.preventDefault();
-        const p = parseMagic(document.getElementById('magicInput').value); if (!p || !p.title) return;
-        getProf().tasks.unshift({ id: 't-' + Date.now(), ...p, completed: false });
-        document.getElementById('magicInput').value = ''; renderMagicPreview();
-        save(p.kind === 'reminder' ? 'Recordatorio agregado' : 'Actividad agregada');
+    document.getElementById('btnNewRecipeModal').addEventListener('click', () => { const m = document.getElementById('createRecModal'); m.classList.remove('hidden'); m.classList.add('flex'); });
+    document.getElementById('closeCreateRec').addEventListener('click', () => document.getElementById('createRecModal').classList.add('hidden'));
+    document.getElementById('cancelCreateRec').addEventListener('click', () => document.getElementById('createRecModal').classList.add('hidden'));
+    document.getElementById('createRecForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = document.getElementById('newRecName').value.trim(); if (!name) return;
+      const ings = document.getElementById('newRecIngs').value.split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+        const [n, q, u, a] = l.split('|').map(x => (x || '').trim());
+        return { name: n || 'Ingrediente', qty: parseFloat(q) || 1, unit: u || 'pz', aisle: a || 'Otros' };
       });
-      document.getElementById('btnVoice').addEventListener('click', () => {
-        if (!recObj) { toast('Voz no soportada en este navegador'); return; }
-        document.getElementById('btnVoice').classList.add('voice-recording'); recObj.start();
-      });
-      document.getElementById('deskMagicBtn').addEventListener('click', () => { setTab('hoy'); document.getElementById('magicInput').focus(); });
+      const steps = document.getElementById('newRecSteps').value.split('\n').map(s => s.trim()).filter(Boolean);
+      appState.globalRecipes.unshift({ id: 'grec-' + Date.now(), name, type: document.getElementById('newRecType').value, prep: Number(document.getElementById('newRecPrep').value) || 15, level: 'Personalizado', kcal: Number(document.getElementById('newRecKcal').value) || 400, p: 25, c: 35, g: 12, basePortions: 1, ings: ings.length ? ings : [{ name: 'Ingrediente', qty: 1, unit: 'pz', aisle: 'Otros' }], steps: steps.length ? steps : ['Preparar al gusto.'] });
+      document.getElementById('createRecModal').classList.add('hidden'); e.target.reset();
+      save('Receta global agregada');
+    });
 
-      document.querySelectorAll('.hfilter-btn').forEach(b => b.addEventListener('click', () => { ui.hoyFilter = b.dataset.hfilter; renderHoy(); }));
-      document.getElementById('hoyTypeFilter').addEventListener('change', (e) => { ui.hoyTypeFilter = e.target.value; renderHoy(); });
-      document.getElementById('agendaTypeFilter').addEventListener('change', (e) => { ui.agendaTypeFilter = e.target.value; renderAgenda(); });
-      document.querySelectorAll('.remfilter-btn').forEach(b => b.addEventListener('click', () => { ui.remFilter = b.dataset.remfilter; renderExclusiveReminders(); }));
+    document.getElementById('closeSwapModal').addEventListener('click', () => document.getElementById('swapMealModal').classList.add('hidden'));
+    document.getElementById('btnSwapSave').addEventListener('click', () => {
+      if (!ui.swapCtx) return;
+      const { iso } = ui.swapCtx;
+      const slot = document.getElementById('swapSlotSelect').value;
+      const prof = getProf();
+      if (!prof.scheduleByDate[iso]) prof.scheduleByDate[iso] = {};
+      prof.scheduleByDate[iso][slot] = document.getElementById('swapSelect').value;
+      document.getElementById('swapMealModal').classList.add('hidden');
+      save('Comida actualizada');
+    });
+    document.getElementById('btnSwapClear').addEventListener('click', () => {
+      if (!ui.swapCtx) return;
+      const { iso } = ui.swapCtx;
+      const slot = document.getElementById('swapSlotSelect').value;
+      const prof = getProf();
+      if (prof.scheduleByDate[iso]) delete prof.scheduleByDate[iso][slot];
+      const dk = dayKeyOf(iso);
+      if (prof.scheduleWeekly[dk]) delete prof.scheduleWeekly[dk][slot];
+      document.getElementById('swapMealModal').classList.add('hidden');
+      save('Comida quitada');
+    });
 
-      document.getElementById('btnWaterPlus').addEventListener('click', () => { const p = getProf(); p.hydration[TODAY_ISO] = (p.hydration[TODAY_ISO] || 0) + 1; save('+1 vaso de agua'); });
-      document.getElementById('btnWaterMinus').addEventListener('click', () => { const p = getProf(); p.hydration[TODAY_ISO] = Math.max(0, (p.hydration[TODAY_ISO] || 0) - 1); save(); });
-      document.getElementById('btnGoWorkoutHoy').addEventListener('click', () => { ui.workoutDay = TODAY_KEY; setTab('entreno'); renderEntreno(); });
-      document.getElementById('btnGoComidasHoy').addEventListener('click', () => setTab('comidas'));
-      document.getElementById('btnHoyFocus').addEventListener('click', () => openFocus('Sesión de enfoque'));
-      document.getElementById('btnHoyExpress').addEventListener('click', () => { setTab('comidas'); ui.recQuery = ''; renderComidas(); });
+    document.getElementById('btnSuperMine').addEventListener('click', () => { ui.superMode = 'mine'; renderSuper(); });
+    document.getElementById('btnSuperShared').addEventListener('click', () => { ui.superMode = 'shared'; renderSuper(); });
+    document.getElementById('superExtraForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = document.getElementById('superExtraName').value.trim(); if (!name) return;
+      getProf().superExtras.push({ id: 'ext-' + Date.now(), name, qty: document.getElementById('superExtraQty').value.trim(), aisle: document.getElementById('superExtraAisle').value, checked: false });
+      document.getElementById('superExtraName').value = ''; document.getElementById('superExtraQty').value = '';
+      save('Producto añadido');
+    });
 
-      document.querySelectorAll('.agmode-btn').forEach(b => b.addEventListener('click', () => { ui.agendaMode = b.dataset.agmode; renderAgenda(); }));
-      document.getElementById('btnAgToday').addEventListener('click', () => { const now = new Date(); ui.agendaDate = TODAY_ISO; ui.agendaMonth = now.getMonth(); ui.agendaYear = now.getFullYear(); renderAgenda(); });
-      document.getElementById('btnAgPrev').addEventListener('click', () => {
-        if (ui.agendaMode === 'day') ui.agendaDate = addDays(ui.agendaDate, -1);
-        else if (ui.agendaMode === 'week') ui.agendaDate = addDays(ui.agendaDate, -7);
-        else if (ui.agendaMode === 'month') { if (ui.agendaMonth === 0) { ui.agendaMonth = 11; ui.agendaYear--; } else ui.agendaMonth--; }
-        else ui.agendaYear--;
-        renderAgenda();
+    document.getElementById('btnCopyWA').addEventListener('click', () => {
+      const items = getSuperItemsForProfile(getProf()).filter(i => !i.checked);
+      if (!items.length) { toast('Sin pendientes'); return; }
+      const lines = [`🛒 *Súper — ${getProf().name}*`];
+      AISLES.forEach(a => {
+        const sub = items.filter(i => i.aisle === a.name);
+        if (sub.length) { lines.push(`\n*${a.icon} ${a.name}*`); sub.forEach(x => lines.push(`• ${x.name} ${x.qtyText} ${x.unit}`.trim())); }
       });
-      document.getElementById('btnAgNext').addEventListener('click', () => {
-        if (ui.agendaMode === 'day') ui.agendaDate = addDays(ui.agendaDate, 1);
-        else if (ui.agendaMode === 'week') ui.agendaDate = addDays(ui.agendaDate, 7);
-        else if (ui.agendaMode === 'month') { if (ui.agendaMonth === 11) { ui.agendaMonth = 0; ui.agendaYear++; } else ui.agendaMonth++; }
-        else ui.agendaYear++;
-        renderAgenda();
-      });
+      copyText(lines.join('\n'));
+    });
 
-      document.getElementById('workoutDaySelect').addEventListener('change', (e) => { ui.workoutDay = e.target.value; renderEntreno(); });
-      document.querySelectorAll('.rest-btn').forEach(b => b.addEventListener('click', () => startRestTimer(Number(b.dataset.rest))));
-      document.getElementById('btnRestStop').addEventListener('click', stopRestTimer);
-      document.getElementById('closeExDetail').addEventListener('click', () => document.getElementById('exDetailModal').classList.add('hidden'));
-      document.getElementById('btnAddExFromDetail').addEventListener('click', () => { if (ui.detailExId) addExToRoutine(ui.detailExId); document.getElementById('exDetailModal').classList.add('hidden'); });
-      document.getElementById('btnCreateCustomEx').addEventListener('click', () => { const m = document.getElementById('createExModal'); m.classList.remove('hidden'); m.classList.add('flex'); });
-      ['closeCreateEx', 'cancelCreateEx'].forEach(id => document.getElementById(id).addEventListener('click', () => document.getElementById('createExModal').classList.add('hidden')));
-      document.getElementById('createExForm').addEventListener('submit', (e) => {
-        e.preventDefault();
-        const name = document.getElementById('newExName').value.trim(); if (!name) return;
-        const [sPart, rPart] = (document.getElementById('newExSetsReps').value || '4 x 10').split('x');
-        appState.globalExercises.unshift({ id: 'ex-c-' + Date.now(), name, muscle: document.getElementById('newExMuscle').value, equip: document.getElementById('newExEquip').value, level: 'Personalizado', sets: Math.max(1, parseInt(sPart, 10) || 4), reps: (rPart || '10-12').trim(), rest: document.getElementById('newExRest').value || '90s', steps: document.getElementById('newExSteps').value.trim() || 'Ejecución controlada.', tip: 'Mantén buena postura.' });
-        document.getElementById('createExForm').reset(); document.getElementById('createExModal').classList.add('hidden');
-        save('Ejercicio agregado al catálogo global');
-      });
+    document.getElementById('btnClearSuper').addEventListener('click', () => { const p = getProf(); p.superChecked = []; p.superExtras = p.superExtras.filter(x => !x.checked); save('Completados limpiados'); });
 
-      document.getElementById('recipeSearch').addEventListener('input', (e) => { ui.recQuery = e.target.value; renderComidas(); });
-      document.querySelectorAll('.rslot-btn').forEach(b => b.addEventListener('click', () => { ui.recSlot = b.dataset.rslot; renderComidas(); }));
-      document.getElementById('btnComidasExpress').addEventListener('click', () => { ui.recQuery = ''; ui.recSlot = 'ALL'; renderComidas(); });
-      document.getElementById('btnClearRefri').addEventListener('click', () => { getProf().refri = []; save('Refri limpio'); });
-      document.getElementById('btnNewRecipeModal').addEventListener('click', () => { const m = document.getElementById('createRecModal'); m.classList.remove('hidden'); m.classList.add('flex'); });
-      ['closeCreateRec', 'cancelCreateRec'].forEach(id => document.getElementById(id).addEventListener('click', () => document.getElementById('createRecModal').classList.add('hidden')));
-      document.getElementById('createRecForm').addEventListener('submit', (e) => {
-        e.preventDefault();
-        const name = document.getElementById('newRecName').value.trim(); if (!name) return;
-        const ings = document.getElementById('newRecIngs').value.trim().split('
-').map(l => { const [n, q, u, a] = l.split('|').map(x => (x || '').trim()); return { name: n || 'Ingrediente', qty: Number(q) || 1, unit: u || 'pz', aisle: a || 'Otros' }; });
-        const steps = document.getElementById('newRecSteps').value.trim().split('
-').map(x => x.trim()).filter(Boolean);
-        appState.globalRecipes.unshift({ id: 'r-c-' + Date.now(), name, type: document.getElementById('newRecType').value, prep: Number(document.getElementById('newRecPrep').value) || 15, level: 'Casera', kcal: Number(document.getElementById('newRecKcal').value) || 400, p: 25, c: 40, g: 12, basePortions: 1, ings, steps: steps.length ? steps : ['Preparar y servir.'] });
-        document.getElementById('createRecForm').reset(); document.getElementById('createRecModal').classList.add('hidden');
-        save('Receta agregada al catálogo global');
-      });
+    document.getElementById('btnOpenShareSuper').addEventListener('click', () => {
+      const prof = getProf();
+      const others = appState.profiles.filter(p => p.id !== prof.id);
+      const isShared = Array.isArray(prof.superShareWith) && prof.superShareWith.length > 0;
+      document.querySelectorAll('input[name="superPrivacyRadio"]').forEach(r => { r.checked = r.value === (isShared ? 'shared' : 'private'); });
+      document.getElementById('shareSuperTargetsWrap').classList.toggle('hidden', !isShared);
+      document.getElementById('shareSuperTargets').innerHTML = others.length
+        ? others.map(o => `<label class="elevated-surface bg-slate-50 px-3 py-2 rounded-xl border border-slate-200 flex items-center gap-2 text-xs font-bold cursor-pointer"><input type="checkbox" value="${o.id}" ${(prof.superShareWith || []).includes(o.id) ? 'checked' : ''} class="sh-target accent-indigo-600" /><span>${esc(o.emoji)} ${esc(o.name)}</span></label>`).join('')
+        : `<p class="text-xs text-slate-500">Crea otro perfil en "Centro de Perfiles" para compartir tu lista.</p>`;
+      const m = document.getElementById('shareSuperModal'); m.classList.remove('hidden'); m.classList.add('flex');
+    });
 
-      document.getElementById('closeMealModal').addEventListener('click', () => { clearInterval(cookInt); document.getElementById('mealModal').classList.add('hidden'); });
-      document.getElementById('btnPortionMinus').addEventListener('click', () => { ui.detailPortions = Math.max(1, ui.detailPortions - 1); renderMealModal(); });
-      document.getElementById('btnPortionPlus').addEventListener('click', () => { ui.detailPortions = Math.min(8, ui.detailPortions + 1); renderMealModal(); });
-      document.getElementById('btnStartCook').addEventListener('click', () => { ui.cookMode = true; ui.cookStep = 0; renderMealModal(); });
-      document.getElementById('btnExitCook').addEventListener('click', () => { clearInterval(cookInt); ui.cookMode = false; renderMealModal(); });
-      document.getElementById('btnCookPrev').addEventListener('click', () => { ui.cookStep = Math.max(0, ui.cookStep - 1); renderMealModal(); });
-      document.getElementById('btnCookNext').addEventListener('click', () => { const rec = appState.globalRecipes.find(r => r.id === ui.detailMealId); if (rec && ui.cookStep < rec.steps.length - 1) { ui.cookStep++; renderMealModal(); } });
-      document.querySelectorAll('.ct-btn').forEach(b => b.addEventListener('click', () => { clearInterval(cookInt); cookSec = Number(b.dataset.ct) * 60; updateCookT(); }));
-      document.getElementById('btnCookTimerGo').addEventListener('click', () => {
-        clearInterval(cookInt); if (cookSec <= 0) cookSec = 300;
-        cookInt = setInterval(() => { cookSec--; updateCookT(); if (cookSec <= 0) { clearInterval(cookInt); try { playAlarmChime(); } catch (_) {} toast('¡Tiempo listo!'); } }, 1000);
-      });
-      document.getElementById('btnSendMissingSuper').addEventListener('click', () => {
-        const rec = appState.globalRecipes.find(r => r.id === ui.detailMealId); if (!rec) return;
-        const prof = getProf(); const mult = ui.detailPortions / (rec.basePortions || 1);
-        rec.ings.forEach(i => {
-          const has = (prof.refri || []).some(rf => i.name.toLowerCase().includes(rf.toLowerCase()));
-          if (!has) prof.superExtras.push({ id: 'ext-' + Date.now() + Math.random(), name: i.name, qty: `${fmtQ(Number(i.qty) * mult)} ${i.unit}`.trim(), aisle: i.aisle || 'Otros', checked: false });
+    document.querySelectorAll('input[name="superPrivacyRadio"]').forEach(r => r.addEventListener('change', (e) => {
+      document.getElementById('shareSuperTargetsWrap').classList.toggle('hidden', e.target.value !== 'shared');
+    }));
+
+    document.getElementById('closeShareSuper').addEventListener('click', () => document.getElementById('shareSuperModal').classList.add('hidden'));
+    document.getElementById('cancelShareSuper').addEventListener('click', () => document.getElementById('shareSuperModal').classList.add('hidden'));
+    document.getElementById('confirmShareSuper').addEventListener('click', () => {
+      const prof = getProf();
+      const priv = document.querySelector('input[name="superPrivacyRadio"]:checked')?.value === 'private';
+      if (priv) {
+        prof.superShareWith = [];
+        document.getElementById('shareSuperModal').classList.add('hidden');
+        save('Lista del súper configurada como privada');
+        return;
+      }
+      const targets = Array.from(document.querySelectorAll('.sh-target:checked')).map(c => c.value);
+      if (!targets.length) { toast('Selecciona al menos un perfil o elige "No compartir"'); return; }
+      const scope = document.getElementById('shareSuperScope').value;
+      const mode = document.getElementById('shareSuperMode').value;
+      prof.superShareWith = mode === 'link' ? targets : [];
+      if (mode === 'copy') {
+        const items = getSuperItemsForProfile(prof).filter(i => scope === 'all' || !i.checked);
+        targets.forEach(toId => {
+          appState.sharedSuperLists = appState.sharedSuperLists.filter(s => !(s.fromProfileId === prof.id && s.toProfileId === toId));
+          appState.sharedSuperLists.push({ id: 'sh-' + Date.now() + Math.random(), fromProfileId: prof.id, toProfileId: toId, items, updatedAt: new Date().toISOString() });
         });
-        save('Faltantes añadidos al Súper');
-      });
-      document.getElementById('btnDupConfirm').addEventListener('click', () => {
-        const dk = document.getElementById('mDupDay').value, sl = document.getElementById('mDupSlot').value;
-        const prof = getProf(); if (!prof.scheduleWeekly[dk]) prof.scheduleWeekly[dk] = {};
-        prof.scheduleWeekly[dk][sl] = ui.detailMealId;
-        document.getElementById('mealModal').classList.add('hidden');
-        save(`Agendada en ${DAYS.find(d => d.id === dk)?.label} (${sl})`);
-      });
+      }
+      document.getElementById('shareSuperModal').classList.add('hidden');
+      save(mode === 'link' ? 'Lista vinculada compartida' : 'Copia enviada');
+    });
 
-      document.getElementById('closeSwapModal').addEventListener('click', () => document.getElementById('swapMealModal').classList.add('hidden'));
-      document.getElementById('btnSwapSave').addEventListener('click', () => {
-        if (!ui.swapCtx) return;
-        const sl = document.getElementById('swapSlotSelect').value, recId = document.getElementById('swapSelect').value;
-        const prof = getProf();
-        if (ui.swapCtx.iso === TODAY_ISO) {
-          if (!prof.scheduleWeekly[ui.swapCtx.dk]) prof.scheduleWeekly[ui.swapCtx.dk] = {};
-          prof.scheduleWeekly[ui.swapCtx.dk][sl] = recId;
-        } else {
-          if (!prof.scheduleByDate[ui.swapCtx.iso]) prof.scheduleByDate[ui.swapCtx.iso] = {};
-          prof.scheduleByDate[ui.swapCtx.iso][sl] = recId;
-        }
-        document.getElementById('swapMealModal').classList.add('hidden');
-        save('Menú actualizado');
-      });
-      document.getElementById('btnSwapClear').addEventListener('click', () => {
-        if (!ui.swapCtx) return;
-        const sl = document.getElementById('swapSlotSelect').value, prof = getProf();
-        if (prof.scheduleWeekly[ui.swapCtx.dk]) delete prof.scheduleWeekly[ui.swapCtx.dk][sl];
-        if (prof.scheduleByDate[ui.swapCtx.iso]) delete prof.scheduleByDate[ui.swapCtx.iso][sl];
-        document.getElementById('swapMealModal').classList.add('hidden');
-        save('Comida quitada');
-      });
+    document.getElementById('pairForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const code = sanitizeWorkspaceCode(document.getElementById('pairCodeInput').value);
+      connectWorkspace(code);
+      pushCloud();
+      toast(`Conectado al espacio "${code}"`);
+    });
+    document.getElementById('btnForceSync').addEventListener('click', () => {
+      connectWorkspace(appState.workspaceId);
+      pushCloud();
+      toast('Sincronización ejecutada');
+    });
+    document.getElementById('btnCopyCode').addEventListener('click', () => copyText(appState.workspaceId));
 
-      document.getElementById('btnSuperMine').addEventListener('click', () => { ui.superMode = 'mine'; renderSuper(); });
-      document.getElementById('btnSuperShared').addEventListener('click', () => { ui.superMode = 'shared'; renderSuper(); });
-      document.getElementById('superExtraForm').addEventListener('submit', (e) => {
-        e.preventDefault();
-        const name = document.getElementById('superExtraName').value.trim(); if (!name) return;
-        getProf().superExtras.push({ id: 'ext-' + Date.now(), name, qty: document.getElementById('superExtraQty').value.trim(), aisle: document.getElementById('superExtraAisle').value, checked: false });
-        document.getElementById('superExtraForm').reset(); save('Producto añadido');
-      });
-      document.getElementById('btnClearSuper').addEventListener('click', () => { const p = getProf(); p.superChecked = []; p.superExtras = []; save('Lista limpiada'); });
-      document.getElementById('btnCopyWA').addEventListener('click', () => {
-        const items = getSuperItemsForProfile(getProf()).filter(i => !i.checked);
-        const lines = [`🛒 *Lista del Súper (${getProf().name})*`];
-        AISLES.forEach(a => { const sub = items.filter(i => i.aisle === a.name); if (sub.length) { lines.push(`
-*${a.name}*`); sub.forEach(i => lines.push(`• ${i.name} ${`${i.qtyText} ${i.unit}`.trim()}`)); } });
-        copyText(lines.join('
-'));
-      });
+    const getDirectSyncUrl = () => {
+      const base = window.location.href.split('?')[0];
+      return `${base}?sync=${encodeURIComponent(appState.workspaceId)}&profile=${encodeURIComponent(appState.activeProfileId)}`;
+    };
+    document.getElementById('btnCopySyncLink').addEventListener('click', () => copyText(getDirectSyncUrl()));
+    document.getElementById('btnShareDevice').addEventListener('click', async () => {
+      const url = getDirectSyncUrl();
+      if (navigator.share) {
+        try { await navigator.share({ title: 'Agenda Viva Pro', text: `Abre mi espacio sincronizado (${appState.workspaceId}):`, url }); return; } catch (_) {}
+      }
+      copyText(url);
+    });
 
-      document.getElementById('btnOpenShareSuper').addEventListener('click', () => {
-        const prof = getProf();
-        const hasTargets = (prof.superShareWith || []).length > 0;
-        document.querySelectorAll('input[name="superPrivacyRadio"]').forEach(r => { r.checked = (r.value === (hasTargets ? 'shared' : 'private')); });
-        document.getElementById('shareSuperTargetsWrap').classList.toggle('hidden', !hasTargets);
-        renderShareSuperTargets();
-        const m = document.getElementById('shareSuperModal'); m.classList.remove('hidden'); m.classList.add('flex');
-      });
-      document.querySelectorAll('input[name="superPrivacyRadio"]').forEach(r => r.addEventListener('change', (e) => {
-        document.getElementById('shareSuperTargetsWrap').classList.toggle('hidden', e.target.value !== 'shared');
-      }));
-      ['closeShareSuper', 'cancelShareSuper'].forEach(id => document.getElementById(id).addEventListener('click', () => document.getElementById('shareSuperModal').classList.add('hidden')));
-      document.getElementById('confirmShareSuper').addEventListener('click', () => {
-        const prof = getProf();
-        const modeRadio = document.querySelector('input[name="superPrivacyRadio"]:checked')?.value || 'private';
-        if (modeRadio === 'private') {
-          prof.superShareWith = [];
-          appState.sharedSuperLists = (appState.sharedSuperLists || []).filter(s => s.fromProfileId !== prof.id);
-          document.getElementById('shareSuperModal').classList.add('hidden');
-          save('Lista configurada como privada');
+    document.getElementById('btnSaveFirebaseCfg').addEventListener('click', async () => {
+      const raw = document.getElementById('firebaseCfgInput').value.trim();
+      if (!raw) { toast('Pega primero el JSON de configuración de Firebase'); return; }
+      try {
+        const parsed = JSON.parse(raw);
+        if (!hasValidFirebaseConfig(parsed)) {
+          toast('El JSON debe incluir al menos apiKey y projectId');
           return;
         }
-        const targets = Array.from(document.querySelectorAll('.sh-target:checked')).map(c => c.value);
-        if (!targets.length) { toast('Selecciona al menos un perfil o elige No compartir'); return; }
-        const scope = document.getElementById('shareSuperScope').value;
-        const mode = document.getElementById('shareSuperMode').value;
-        const items = getSuperItemsForProfile(prof).filter(i => scope === 'all' || !i.checked);
-        prof.superShareWith = targets;
-        appState.sharedSuperLists = (appState.sharedSuperLists || []).filter(s => s.fromProfileId !== prof.id);
-        targets.forEach(toId => appState.sharedSuperLists.push({ id: 'sh-' + Date.now() + '-' + toId, fromProfileId: prof.id, fromName: prof.name, toProfileId: toId, mode, items }));
-        document.getElementById('shareSuperModal').classList.add('hidden');
-        save('Lista compartida con los perfiles seleccionados');
-      });
+        localStorage.setItem(FIREBASE_CFG_KEY, JSON.stringify(parsed, null, 2));
+        firebaseApp = null;
+        db = null;
+        auth = null;
+        user = null;
+        await initCloud();
+        toast('Configuración de Firebase guardada');
+      } catch (_) {
+        toast('JSON inválido. Verifica las comillas y llaves.');
+      }
+    });
 
-      document.getElementById('btnSyncStatusDesk').addEventListener('click', () => setTab('sync'));
-      document.getElementById('btnSyncBadgeMob').addEventListener('click', () => setTab('sync'));
-      document.getElementById('pairForm').addEventListener('submit', (e) => { e.preventDefault(); connectWorkspace(document.getElementById('pairCodeInput').value); toast('Código de espacio conectado'); });
-      document.getElementById('btnForceSync').addEventListener('click', async () => {
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch (_) {}
-        await pushCloud();
-        toast('Sincronización ejecutada');
-      });
-      document.getElementById('btnCopyCode').addEventListener('click', () => copyText(appState.workspaceId));
+    document.getElementById('btnClearFirebaseCfg').addEventListener('click', async () => {
+      localStorage.removeItem(FIREBASE_CFG_KEY);
+      firebaseApp = null;
+      db = null;
+      auth = null;
+      user = null;
+      if (unsub) { unsub(); unsub = null; }
+      await initCloud();
+      toast('Modo local activado');
+    });
 
-      const buildDirectSyncUrl = () => {
-        const baseUrl = `${window.location.origin}${window.location.pathname}`;
-        return `${baseUrl}?sync=${encodeURIComponent(appState.workspaceId)}&profile=${encodeURIComponent(appState.activeProfileId)}`;
-      };
-      document.getElementById('btnCopySyncLink').addEventListener('click', () => copyText(buildDirectSyncUrl()));
-      document.getElementById('btnShareDevice').addEventListener('click', async () => {
-        const link = buildDirectSyncUrl();
-        if (navigator.share) {
-          try {
-            await navigator.share({ title: 'Agenda Viva Pro', text: `Abre mi agenda con código de espacio: ${appState.workspaceId}`, url: link });
-            return;
-          } catch (_) {}
-        }
-        copyText(link);
-      });
+    document.getElementById('btnSyncStatusDesk').addEventListener('click', () => setTab('sync'));
+    document.getElementById('btnSyncBadgeMob').addEventListener('click', () => setTab('sync'));
+    document.getElementById('closeImportModal').addEventListener('click', () => document.getElementById('importPreviewModal').classList.add('hidden'));
+    document.getElementById('cancelImportModal').addEventListener('click', () => document.getElementById('importPreviewModal').classList.add('hidden'));
 
-      document.getElementById('btnSaveFirebaseCfg').addEventListener('click', async () => {
-        const raw = document.getElementById('firebaseCfgInput').value.trim();
-        if (!raw) { toast('Pega primero el JSON de configuración de Firebase'); return; }
-        try {
-          const obj = JSON.parse(raw);
-          if (!hasValidFirebaseConfig(obj)) { toast('El JSON debe incluir al menos apiKey y projectId'); return; }
-          localStorage.setItem(FIREBASE_CFG_KEY, JSON.stringify(obj, null, 2));
-          await initCloud();
-          await pushCloud();
-          toast('Configuración de Firebase guardada y conectada');
-        } catch (_) {
-          toast('JSON inválido. Revisa comillas y llaves.');
-        }
-      });
+    let pomoSec = 1500, pomoInt = null;
+    const updPomo = () => { document.getElementById('pomoDisplay').textContent = `${String(Math.floor(pomoSec / 60)).padStart(2, '0')}:${String(pomoSec % 60).padStart(2, '0')}`; };
+    document.getElementById('btnHoyFocus').addEventListener('click', () => { document.getElementById('focusTitle').textContent = 'Sesión libre de enfoque'; const m = document.getElementById('focusModal'); m.classList.remove('hidden'); m.classList.add('flex'); });
+    document.getElementById('closeFocus').addEventListener('click', () => { clearInterval(pomoInt); setAmbient('none'); document.getElementById('focusModal').classList.add('hidden'); });
+    document.querySelectorAll('.pomo-btn').forEach(b => b.addEventListener('click', () => { clearInterval(pomoInt); pomoSec = Number(b.dataset.pomo) * 60; updPomo(); }));
+    document.getElementById('btnPomoStart').addEventListener('click', () => { clearInterval(pomoInt); pomoInt = setInterval(() => { pomoSec--; updPomo(); if (pomoSec <= 0) { clearInterval(pomoInt); try { playAlarmChime(); } catch (_) {} toast('¡Pomodoro terminado!'); } }, 1000); });
+    document.getElementById('btnPomoReset').addEventListener('click', () => { clearInterval(pomoInt); pomoSec = 1500; updPomo(); });
+    document.querySelectorAll('.snd-btn').forEach(b => b.addEventListener('click', () => setAmbient(b.dataset.snd)));
 
-      document.getElementById('btnClearFirebaseCfg').addEventListener('click', () => {
-        localStorage.removeItem(FIREBASE_CFG_KEY);
-        if (unsub) { unsub(); unsub = null; }
-        db = null; auth = null; user = null;
-        refreshFirebaseCfgInput();
-        updateSyncUI('local', 'Local + Pestañas');
-        document.getElementById('lastSyncTimeLabel').textContent = 'Modo local activo.';
-        toast('Se desactivó Firebase; usando almacenamiento local');
-      });
-
-      document.getElementById('exportProfSelect').addEventListener('change', updateExportSummaries);
-      document.getElementById('btnExportProfile').addEventListener('click', () => {
-        const selId = document.getElementById('exportProfSelect').value;
-        const sp = appState.profiles.find(x => x.id === selId) || getProf();
-        const payload = { exportType: 'profile', schemaVersion: '2.2', exportedAt: new Date().toISOString(), profile: sp, customRecipes: appState.globalRecipes.filter(r => r.id.startsWith('r-c-')), customExercises: appState.globalExercises.filter(e => e.id.startsWith('ex-c-')) };
-        downloadJsonFile(payload, `perfil-${sp.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${TODAY_ISO}.json`);
-        toast(`Perfil "${sp.name}" exportado`);
-      });
-      document.getElementById('btnExportFull').addEventListener('click', () => {
-        const payload = { ...appState, exportType: 'full', schemaVersion: '2.2', exportedAt: new Date().toISOString() };
-        downloadJsonFile(payload, `todos-los-perfiles-${TODAY_ISO}.json`);
-        toast('Respaldo de todos los perfiles exportado');
-      });
-      document.getElementById('importJsonFile').addEventListener('change', (e) => {
-        const f = e.target.files?.[0]; if (!f) return;
-        const rd = new FileReader();
-        rd.onload = () => { try { openImportPreview(JSON.parse(rd.result)); } catch (_) { toast('Error al leer el archivo JSON'); } };
-        rd.readAsText(f); e.target.value = '';
-      });
-      ['closeImportModal', 'cancelImportModal'].forEach(id => document.getElementById(id).addEventListener('click', () => { ui.pendingImport = null; document.getElementById('importPreviewModal').classList.add('hidden'); }));
-
-      document.getElementById('closeFocus').addEventListener('click', () => { clearInterval(pomoInt); pomoRun = false; setAmbient('none'); document.getElementById('focusModal').classList.add('hidden'); });
-      document.querySelectorAll('.pomo-btn').forEach(b => b.addEventListener('click', () => { clearInterval(pomoInt); pomoRun = false; pomoSec = Number(b.dataset.pomo) * 60; updatePomo(); document.getElementById('btnPomoStart').textContent = '▶ Iniciar'; }));
-      document.getElementById('btnPomoStart').addEventListener('click', () => {
-        if (pomoRun) { clearInterval(pomoInt); pomoRun = false; document.getElementById('btnPomoStart').textContent = '▶ Reanudar'; return; }
-        pomoRun = true; document.getElementById('btnPomoStart').textContent = '⏸ Pausar';
-        pomoInt = setInterval(() => { pomoSec--; updatePomo(); if (pomoSec <= 0) { clearInterval(pomoInt); pomoRun = false; try { playAlarmChime(); } catch (_) {} toast('¡Pomodoro terminado!'); } }, 1000);
-      });
-      document.getElementById('btnPomoReset').addEventListener('click', () => { clearInterval(pomoInt); pomoRun = false; pomoSec = 1500; updatePomo(); document.getElementById('btnPomoStart').textContent = '▶ Iniciar'; });
-      document.querySelectorAll('.snd-btn').forEach(b => b.addEventListener('click', () => { setAmbient(b.dataset.snd); document.querySelectorAll('.snd-btn').forEach(x => x.className = 'snd-btn py-2 rounded-xl text-xs font-bold bg-white dark:bg-[#0B1120] text-slate-800 dark:text-[#F8FAFC] border border-slate-300 dark:border-slate-600 cursor-pointer'); b.className = 'snd-btn py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white cursor-pointer'; }));
-      document.getElementById('toastClose').addEventListener('click', () => document.getElementById('toastBox').classList.add('hidden'));
-    }
-
-    attachEvents();
+    // ==================== ARRANQUE ====================
     setTab('hoy');
     renderAll();
-    initCloud();
     checkAlarmsTick();
+    initCloud();
   </script>
 </body>
 </html>
