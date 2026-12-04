@@ -1708,18 +1708,18 @@
     function parseMagic(raw) {
       let t = raw.trim(); if (!t) return null;
       let priority = 'media';
-      if (/!alta/i.test(t)) { priority = 'alta'; t = t.replace(/!alta/gi, ''); }
-      else if (/!baja/i.test(t)) { priority = 'baja'; t = t.replace(/!baja/gi, ''); }
+      if (/!alta\b/i.test(t)) { priority = 'alta'; t = t.replace(/!alta\b/gi, ''); }
+      else if (/!baja\b/i.test(t)) { priority = 'baja'; t = t.replace(/!baja\b/gi, ''); }
       let tag = 'personal';
-      const tm = t.match(/#(trabajo|personal|salud|hogar)/i);
+      const tm = t.match(/#(trabajo|personal|salud|hogar)\b/i);
       if (tm) { tag = tm[1].toLowerCase(); t = t.replace(tm[0], ''); }
       let date = TODAY_ISO;
-      if (/mañana/i.test(t)) { date = TOMORROW_ISO; t = t.replace(/mañana/gi, ''); }
-      else if (/hoy/i.test(t)) { t = t.replace(/hoy/gi, ''); }
+      if (/\bmañana\b/i.test(t)) { date = TOMORROW_ISO; t = t.replace(/\bmañana\b/gi, ''); }
+      else if (/\bhoy\b/i.test(t)) { t = t.replace(/\bhoy\b/gi, ''); }
       let time = '';
-      const hm = t.match(/([01]?\d|2[0-3]):([0-5]\d)/);
+      const hm = t.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/);
       if (hm) { time = `${hm[1].padStart(2, '0')}:${hm[2]}`; t = t.replace(hm[0], ''); }
-      const kind = /(recordar|recordatorio|pagar|avisar|llamar|sacar|descongelar|tomar)/i.test(t) ? 'reminder' : 'activity';
+      const kind = /\b(recordar|recordatorio|pagar|avisar|llamar|sacar|descongelar|tomar)\b/i.test(t) ? 'reminder' : 'activity';
       return { title: t.replace(/\s+/g, ' ').trim(), priority, tag, date, time, kind, repeat: 'once', alertLead: 0, alertMode: 'both' };
     }
 
@@ -2990,13 +2990,11 @@
       document.getElementById('cancelCreateRec').addEventListener('click', () => document.getElementById('createRecModal').classList.add('hidden'));
       document.getElementById('createRecForm').addEventListener('submit', (e) => {
         e.preventDefault();
-        const ings = document.getElementById('newRecIngs').value.split('
-').map(l => l.trim()).filter(Boolean).map(l => {
+        const ings = document.getElementById('newRecIngs').value.split('\n').map(l => l.trim()).filter(Boolean).map(l => {
           const [n, q, u, a] = l.split('|').map(x => x.trim());
           return { name: n || 'Ingrediente', qty: Number(q) || 1, unit: u || 'pz', aisle: a || 'Otros' };
         });
-        const steps = document.getElementById('newRecSteps').value.split('
-').map(l => l.trim()).filter(Boolean);
+        const steps = document.getElementById('newRecSteps').value.split('\n').map(l => l.trim()).filter(Boolean);
         appState.globalRecipes.unshift({ id: 'rec-' + Date.now(), name: document.getElementById('newRecName').value.trim(), type: document.getElementById('newRecType').value, prep: Number(document.getElementById('newRecPrep').value) || 15, level: 'Fácil', kcal: Number(document.getElementById('newRecKcal').value) || 400, p: 25, c: 35, g: 12, basePortions: 1, ings, steps });
         document.getElementById('createRecModal').classList.add('hidden');
         save('Receta global guardada');
@@ -3013,10 +3011,7 @@
       });
       document.getElementById('btnCopyWA').addEventListener('click', () => {
         const items = getMySuperItems(getProf()).filter(i => !i.checked);
-        copyText(`🛒 *Lista del Súper (${getProf().name})*
-
-` + items.map(i => `• ${i.name}${i.qtyTxt ? ' (' + i.qtyTxt + ')' : ''}`).join('
-'));
+        copyText(`🛒 *Lista del Súper (${getProf().name})*\n\n` + items.map(i => `• ${i.name}${i.qtyTxt ? ' (' + i.qtyTxt + ')' : ''}`).join('\n'));
       });
       document.getElementById('btnClearSuper').addEventListener('click', () => { const p = getProf(); p.superChecked = []; p.superExtras = p.superExtras.filter(x => !x.checked); save('Marcados limpiados'); });
 
