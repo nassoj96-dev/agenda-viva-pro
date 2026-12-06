@@ -1,4 +1,4 @@
-const CACHE_NAME = 'agenda-viva-pro-v2.3.0';
+const CACHE_NAME = 'agenda-viva-pro-v2.3.1';
 const ASSETS = [
   './',
   './index.html',
@@ -57,7 +57,13 @@ self.addEventListener('push', (event) => {
   if (event.data) {
     try {
       const parsed = event.data.json();
-      payload = Object.assign(payload, parsed);
+      const notif = parsed.notification || {};
+      const data = parsed.data || {};
+      payload = {
+        title: data.title || notif.title || parsed.title || payload.title,
+        body: data.body || notif.body || parsed.body || payload.body,
+        url: data.url || notif.click_action || parsed.url || './index.html'
+      };
     } catch (_) {
       payload.body = event.data.text() || payload.body;
     }
@@ -69,7 +75,7 @@ self.addEventListener('push', (event) => {
       icon: './icon-192.png',
       badge: './icon-192.png',
       vibrate: [300, 120, 300, 120, 450],
-      data: { url: payload.url || './index.html' },
+      data: { url: payload.url },
       requireInteraction: true
     })
   );
